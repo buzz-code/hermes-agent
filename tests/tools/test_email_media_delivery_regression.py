@@ -14,7 +14,7 @@ import base64
 import pytest
 
 from gateway.config import Platform
-from tools.send_message_tool import _send_to_platform
+from gateway.outbound.send import _send_to_platform
 
 
 class _FakeSMTP:
@@ -78,7 +78,7 @@ async def test_media_descriptor_reaches_the_email_sender(tmp_path, monkeypatch):
     original = entry.standalone_sender_fn
     entry.standalone_sender_fn = _spy
     # No live gateway in-process -> the standalone (cron/out-of-process) route.
-    monkeypatch.setattr("tools.send_message_tool._live_adapter", lambda platform, **kw: (None, None))
+    monkeypatch.setattr("gateway.outbound.send._live_adapter", lambda platform, chat_id=None, thread_id=None, **kw: (None, None))
     try:
         result = await _send_to_platform(
             Platform.EMAIL, _PConfig(), "you@example.com", "here is the file",

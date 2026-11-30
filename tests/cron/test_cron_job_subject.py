@@ -222,7 +222,7 @@ def _run(job, content, send_result, media=None):
 
     router._deliver_to_platform = _deliver_to_platform
 
-    def fake_send_media(adapter, chat_id, media_files, metadata, loop, job, platform=None):
+    def fake_send_media(adapter, chat_id, media_files, metadata, loop, job, platform=None, **kw):
         media_calls.append(metadata)
         return []
 
@@ -285,7 +285,7 @@ class TestStandaloneLaneCarriesSubject:
              patch("cron.scheduler.load_config",
                    return_value=cron_config or {"cron": {"wrap_response": False}}), \
              patch("cron.scheduler_delivery._record_delivery_verification"), \
-             patch("tools.send_message_tool._send_to_platform", sender):
+             patch("gateway.outbound.send._send_to_platform", sender):
             from cron.scheduler import _deliver_result
             return _deliver_result(job, "found one")
 
@@ -333,7 +333,7 @@ class TestStandaloneLaneCarriesSubject:
         The signature filter lives in ``_call_standalone_sender`` — the router
         (``_send_to_platform``) legitimately receives ``subject=`` from the scheduler.
         """
-        from tools.send_message_tool import _call_standalone_sender
+        from gateway.outbound.send import _call_standalone_sender
 
         seen = {}
 
@@ -362,7 +362,7 @@ class TestStandaloneLaneCarriesSubject:
         """``inspect.signature`` cannot describe every callable. When it fails, the sender
         must still receive the arguments it received before ``subject`` existed — routing
         (``thread_id``) and media — and only the newer keys are dropped."""
-        from tools.send_message_tool import _call_standalone_sender
+        from gateway.outbound.send import _call_standalone_sender
 
         seen = {}
 
@@ -371,7 +371,7 @@ class TestStandaloneLaneCarriesSubject:
             seen.update(thread_id=thread_id, media_files=media_files, force_document=force_document)
             return {"success": True}
 
-        with patch("tools.send_message_tool.inspect.signature", side_effect=ValueError("no signature")):
+        with patch("gateway.outbound.send.inspect.signature", side_effect=ValueError("no signature")):
             result = asyncio.run(_call_standalone_sender(
                 _sender, object(), "a@b.com", "body", thread_id="t1",
                 media_files=["f.png"], force_document=True, subject="Printer watch"))
