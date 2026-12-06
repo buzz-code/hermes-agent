@@ -1,5 +1,7 @@
 // Loaded by src/entry.ts once the machine's shared UI preferences hydrated.
 import './styles.css'
+// The redesign's tokens: after styles.css, whose `:root.dark` rules they tie on specificity.
+import './app/redesign/tokens/index.css'
 // Install the loopback browser host before any store/App modules evaluate.
 // Electron preload remains authoritative when its bridge already exists.
 import './lib/browser-desktop-bridge-install'
@@ -30,6 +32,11 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 
 import App from './app'
+import { installArtworkAttributes } from './app/redesign/artwork'
+import { installPortalBrowserChrome } from './app/redesign/browser-chrome'
+import { installLayoutScale } from './app/redesign/layout-scale'
+import { installShellSheetAttribute } from './app/shell/shell-sheet'
+import { installTitlebarBandProperty } from './app/shell/use-touch-titlebar'
 import { RootErrorBoundary } from './components/error-boundary'
 import { HapticsProvider } from './components/haptics-provider'
 import { RootTooltipProvider } from './components/ui/tooltip'
@@ -41,6 +48,11 @@ import { installSelectionCopyColorGuard } from './lib/selection-copy-colors'
 import { isTransparentWindow } from './lib/transparent-windows'
 import { startUiPreferencesSync } from './lib/ui-preferences/sync'
 import { installBrowserTabTitle } from './store/browser-tab-title'
+import { installPortalAccentAttribute } from './store/portal-accent'
+import { installPortalDensityAttribute } from './store/portal-density'
+import { installPortalReadingWidthAttribute } from './store/portal-reading-width'
+import { forcedShellFromQuery, installShellAttribute } from './store/shell-variant'
+import { installVisitorAccess } from './store/visitor-access'
 import { ThemeProvider } from './themes/context'
 
 installClipboardShim()
@@ -52,6 +64,32 @@ installSelectionCopyColorGuard()
 installBrowserTabTitle()
 // One preferences store per machine, shared by native Desktop and its Webapp (#145213).
 startUiPreferencesSync(window.hermesDesktop?.uiPreferences)
+// `?shell=classic` is the crash escape hatch: it forces classic for this load before any stored
+// preference is trusted (see shell-variant), so none of the redesign-only boot installers run.
+const forcedShell = forcedShellFromQuery()
+// <html data-shell> gates every redesign rule, including body-portalled surfaces;
+// set it before the first render and keep it in step with runtime toggles.
+installShellAttribute()
+// The redesign's boot installers: each mirrors a shell-scoped choice (accent, density, artwork,
+// scale, sheets, browser chrome) onto the document, so a forced classic load skips them all.
+if (forcedShell !== false) {
+  // The redesign's accent ("Make it yours"), on <html> before the first paint like the shell.
+  installPortalAccentAttribute()
+  installPortalDensityAttribute()
+  installPortalReadingWidthAttribute()
+  // The launch's artwork (redesign only), on <html> before the first paint so no other art flashes.
+  installArtworkAttributes()
+  // The web app's own UI scale: the redesign lays out for the room it leaves, as under browser zoom.
+  installLayoutScale()
+  // The redesign's sheets below wide: CSS lifts the rail into a compact sheet and stands the band down.
+  installShellSheetAttribute()
+  // The redesign's browser chrome: the theme colour and the safe-area viewport follow the shell.
+  installPortalBrowserChrome()
+}
+// Whether this visitor must sign up before anything runs: settled from the serving page, once.
+installVisitorAccess()
+// Body-portalled surfaces clear the band through this root property, in every window.
+installTitlebarBandProperty()
 
 // The perf probe ships in dev, and in a production build ONLY when explicitly
 // opted in (VITE_PERF_PROBE=1) — this lets the perf harness measure a real,

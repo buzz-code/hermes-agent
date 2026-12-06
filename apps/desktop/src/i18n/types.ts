@@ -5,11 +5,12 @@
 // surface. Fully translated locale files may satisfy this interface directly;
 // partial locales should use `defineLocale()` so missing desktop-only strings
 // fall back to English while new keys remain type-checked.
-
 import type { ErrorCodeKey } from '@/lib/error-surface'
 import type { TipId } from '@/lib/tips/catalog'
 
+import type { SimplifiedAgentsCopy } from './simplified-agents'
 import type { AppTourTranslations } from './types_app_tour'
+import type { ApprovalCopy } from './types_approval'
 import type { BackupTransferTranslations } from './types_backup_transfer'
 import type { BillingTranslations } from './types_billing'
 import type { BootTranslations } from './types_boot'
@@ -32,6 +33,7 @@ import type { PluginPreviewAccessTranslations } from './types_plugin_preview_acc
 import type { PluginUpdateAllTranslations, PluginUpdateTranslations } from './types_plugin_update'
 import type { SidebarProjectsTranslations } from './types_projects'
 import type { RightSidebarTranslations } from './types_right_sidebar'
+import type { SandboxCopy } from './types_sandbox'
 import type { SharedMetricsTranslations } from './types_shared_metrics'
 import type { ThemePickerCopy } from './types_theme_picker'
 import type { UninstallSectionTranslations } from './types_uninstall_section'
@@ -93,8 +95,11 @@ interface ModeOptionCopy {
 }
 
 export interface Translations extends NoticeTranslations {
+  simplifiedAgents: SimplifiedAgentsCopy
   /** Shared-metrics consent: first-run dialog + Settings › Safety toggles. */
   sharedMetrics: SharedMetricsTranslations
+  /** A profile a plugin runs in a sandbox: its planned start, restart and stop. */
+  sandbox: SandboxCopy
   appTour: AppTourTranslations
   firstRun: FirstRunCopy
   externalOpenFailed: ExternalOpenFailedCopy
@@ -514,6 +519,14 @@ export interface Translations extends NoticeTranslations {
       approvalTitleNamed: (session: string) => string
       approveAction: string
       rejectAction: string
+      accessTitle: string
+      accessTitleNamed: (session: string) => string
+      accessReadBody: (folder: string) => string
+      accessReadWriteBody: (folder: string) => string
+      networkTitle: string
+      networkTitleNamed: (session: string) => string
+      allowAction: string
+      denyAction: string
       inputTitle: string
       inputTitleNamed: (session: string) => string
       inputBody: string
@@ -777,6 +790,13 @@ export interface Translations extends NoticeTranslations {
     searchPlaceholder: Record<'about' | 'config' | 'gateway' | 'keys' | 'mcp' | 'sessions', string>
     modeOptions: Record<'light' | 'dark' | 'system', ModeOptionCopy>
     appearance: {
+      redesign: {
+        toolViewTitle: string
+        toolViewDesc: string
+        product: string
+        introSplashTitle: string
+        embedsTitle: string
+      }
       title: string
       intro: string
       colorMode: string
@@ -1860,6 +1880,13 @@ export interface Translations extends NoticeTranslations {
 
   skillDeepLink: SkillDeepLinkCopy
   skills: {
+    inventoryScopeHint: string
+    agentScopeHint: string
+    toolSecretsHint: string
+    openAgentSettings: string
+    openToolLibrary: string
+    remotePluginHint: string
+    showAllToolsets: (count: number) => string
     tabSkills: string
     tabToolsets: string
     configuringProfile: string
@@ -2284,6 +2311,20 @@ export interface Translations extends NoticeTranslations {
   }
 
   messaging: {
+    catalog: {
+      sectionTitle: string
+      badges: { official: string; verified: string }
+      notInstalled: string
+      intro: (name: string) => string
+      disclosure: string
+      install: string
+      installing: string
+      installed: (name: string) => string
+      installedDetail: string
+      installFailed: (name: string) => string
+      lazyOff: string
+      runCommand: string
+    }
     search: string
     statusFilter: Record<'all' | 'bad' | 'good' | 'muted' | 'warn', string>
     loading: string
@@ -2519,6 +2560,8 @@ export interface Translations extends NoticeTranslations {
     remoteOverride: {
       menuItem: string
       badge: (host: string) => string
+      runHere: string
+      sandboxed: string
       title: (profile: string) => string
       description: string
       urlLabel: string
@@ -2937,6 +2980,7 @@ export interface Translations extends NoticeTranslations {
     placeholderStarting: string
     placeholderReconnecting: string
     placeholderFollowUp: string
+    browseAllSessions: string
     newSessionPlaceholders: readonly string[]
     followUpPlaceholders: readonly string[]
     startVoice: string
@@ -3576,6 +3620,8 @@ export interface Translations extends NoticeTranslations {
       daybreakFailed: string
     }
     gatewayMenu: {
+      connectionLabel: string
+      inferenceLabel: string
       gateway: string
       connected: string
       connecting: string
@@ -3590,8 +3636,16 @@ export interface Translations extends NoticeTranslations {
       recentActivity: string
       viewAllLogs: string
       messagingPlatforms: string
+      machineStatus: (machine: string, status: string) => string
+      checkAgain: string
+      switchToMachine: string
+      machineSettings: string
+      restartTitle: string
+      restartBody: string
     }
     approvalMode: {
+      perProfile: string
+      perProfileDescription: string
       title: string
       ariaLabel: (mode: string) => string
       manual: string
@@ -3642,6 +3696,11 @@ export interface Translations extends NoticeTranslations {
       toggleApprovalMode: string
       toggleBackendVersion: string
       toggleCacheHitRate: string
+      promptCacheLive: string
+      promptCacheCold: string
+      promptCacheLiveTitle: (until: string) => string
+      promptCacheColdTitle: string
+      togglePromptCache: string
       toggleCommandCenter: string
       toggleContextUsage: string
       toggleRunningTimer: string
@@ -3860,6 +3919,7 @@ export interface Translations extends NoticeTranslations {
     hideStripTab: (title: string) => string
     zoneMenuLabel: (title: string) => string
     lastTabKeptTitle: string
+    resizePanes: string
     lastTabKeptBody: string
     toggleStripTab: (title: string) => string
     minimize: string
@@ -4066,24 +4126,7 @@ export interface Translations extends NoticeTranslations {
       sendEdited: string
       attachingFile: string
     }
-    approval: {
-      gatewayDisconnected: string
-      sendFailed: string
-      reconnect: string
-      timedOutSystemLine: string
-      openSafetySettings: string
-      run: string
-      command: string
-      commandDetails: string
-      moreOptions: string
-      allowSession: string
-      alwaysAllowMenu: string
-      jumpToApproval: string
-      reject: string
-      alwaysTitle: string
-      alwaysDescription: (pattern: string) => string
-      alwaysAllow: string
-    }
+    approval: ApprovalCopy
     clarify: ClarifyCopy
     themePicker: ThemePickerCopy
     catalogInstall: CatalogInstallTranslations
@@ -4217,6 +4260,9 @@ export interface Translations extends NoticeTranslations {
   desktop: {
     audioReadFailed: string
     sessionUnavailable: string
+    sessionOwnerConflictTitle: string
+    sessionOwnerConflictBody: string
+    sessionOpenFailed: string
     createSessionFailed: string
     promptFailed: string
     providerCredentialRequired: string

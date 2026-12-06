@@ -1,6 +1,7 @@
 // health: allow FILE_LINES -- locale data: translated copy for the usage-window plan UI (allowance gauges, Large/Free tags, the limit card), one key per string
 import { defineFieldCopy } from '@/app/settings/field-copy'
 
+import { deApproval } from './de_approval'
 import { deBoot } from './de_boot'
 import { deClarify } from './de_clarify'
 import { deConnectorAccounts } from './de_connector_accounts'
@@ -27,12 +28,14 @@ import { deThemePicker } from './de_theme_picker'
 import { deUpdateChannel } from './de_update_channel'
 import { defineLocale, type TranslationOverrides } from './define-locale'
 import { introDe } from './intro-de'
+import { simplifiedAgentsCopy } from './simplified-agents'
 
 export const deOverrides = {
+  simplifiedAgents: simplifiedAgentsCopy['de'],
   gatewayGroupOpen: {
-    opening: "Gruppenchat wird geöffnet…",
+    opening: 'Gruppenchat wird geöffnet…',
     lookupFailed: "Diese Gruppe konnte auf dem Gateway nicht gefunden werden. Versuche es erneut.",
-    missing: "Dieser Gruppenchat existiert nicht mehr."
+    missing: 'Dieser Gruppenchat existiert nicht mehr.'
   },
   sharedMetrics: deSharedMetrics,
   firstRun: deFirstRun,
@@ -499,6 +502,14 @@ export const deOverrides = {
       approvalTitleNamed: session => `Freigabe erforderlich — ${session}`,
       approveAction: 'Genehmigen',
       rejectAction: 'Ablehnen',
+      accessTitle: 'Ordnerzugriff erforderlich',
+      accessTitleNamed: session => `Ordnerzugriff erforderlich — ${session}`,
+      accessReadBody: folder => `Nur lesen: ${folder}`,
+      accessReadWriteBody: folder => `Lesen und schreiben: ${folder}`,
+      networkTitle: 'Website-Zugriff erforderlich',
+      networkTitleNamed: session => `Website-Zugriff erforderlich — ${session}`,
+      allowAction: 'Erlauben',
+      denyAction: 'Ablehnen',
       inputTitle: 'Eingabe erforderlich',
       inputTitleNamed: session => `Eingabe erforderlich — ${session}`,
       inputBody: 'Hermes wartet auf Ihre Antwort.',
@@ -581,6 +592,8 @@ export const deOverrides = {
       'nav.artifacts': 'Artefakte öffnen',
       'nav.cron': 'Geplante Jobs öffnen',
       'nav.agents': 'Agenten öffnen',
+      'nav.back': 'Zurück',
+      'nav.forward': 'Vorwärts',
       'session.new': 'Neue Session',
       'session.newTab': 'Neuer Session-Tab',
       'session.newWindow': 'Neues Fenster',
@@ -664,6 +677,7 @@ export const deOverrides = {
       'profile.prev': 'Vorheriges Profil',
       'profile.toggleAll': 'Alle-Profile-Ansicht umschalten',
       'profile.create': 'Profil erstellen',
+      'agents.new': 'Neues Profil (Seite „Profile“)',
       'composer.send': 'Nachricht senden',
       'composer.newline': 'Neue Zeile einfügen',
       'composer.steer': 'Laufenden Turn steuern',
@@ -986,6 +1000,13 @@ export const deOverrides = {
       }
     },
     appearance: {
+      redesign: {
+        toolViewTitle: 'Tool-Aufrufe',
+        toolViewDesc: 'Einfach blendet rohe Tool-Payloads aus; Technisch zeigt die vollständige Ein-/Ausgabe.',
+        product: 'Einfach',
+        introSplashTitle: 'Willkommensbildschirm',
+        embedsTitle: 'Link-Vorschauen'
+      },
       chatTextScaleTitle: 'Chat-Textgröße',
       chatTextScaleDesc:
         'Skaliert Unterhaltungstext und Nachrichteneingabe relativ zur UI-Skalierung. Seitenleisten und Bedienelemente behalten ihre Größe.',
@@ -2401,12 +2422,15 @@ export const deOverrides = {
         enabledTitle: 'Echtes Profil-Browsen aktiv',
         enabledMessage: 'Neue Sessions browsen mit einem Schnappschuss Ihres Standard-Browserprofils.',
         disabledTitle: 'Echtes Profil-Browsen deaktiviert',
-        disabledMessage: 'Der Profil-Schnappschuss wird gelöscht und der In-App-Browser davon abgemeldet; neue Sessions verwenden einen sauberen Browser.',
+        disabledMessage:
+          'Der Profil-Schnappschuss wird gelöscht und der In-App-Browser davon abgemeldet; neue Sessions verwenden einen sauberen Browser.',
         failedSave: 'Die Echtes-Profil-Einstellung konnte nicht gespeichert werden',
         reimportSignins: 'Anmeldungen erneut importieren',
         signinsImportedTitle: 'Anmeldungen im In-App-Browser',
-        signinsImported: count => `In-App-Browser mit ${count} Cookie${count === 1 ? '' : 's'} aus Ihrem Browserprofil angemeldet.`,
-        signinsRemote: 'Dieses Backend läuft auf einem anderen Rechner, daher wird sein Browserprofil nicht in den In-App-Browser importiert.',
+        signinsImported: count =>
+          `In-App-Browser mit ${count} Cookie${count === 1 ? '' : 's'} aus Ihrem Browserprofil angemeldet.`,
+        signinsRemote:
+          'Dieses Backend läuft auf einem anderen Rechner, daher wird sein Browserprofil nicht in den In-App-Browser importiert.',
         signinsFailed: 'Anmeldungen konnten nicht in den In-App-Browser importiert werden',
         prompt: {
           title: 'Auf Ihren Websites angemeldet bleiben',
@@ -2422,6 +2446,17 @@ export const deOverrides = {
     }
   },
   skills: {
+    inventoryScopeHint:
+      'Installationen gelten für den ausgewählten Agenten und Rechner. Agentenspezifische Tool-Aktivierung und Anpassungen finden Sie in den Agenten-Einstellungen. Gehostete Connector-Konten werden von Agenten geteilt, die dasselbe Nous-Konto verwenden.',
+    agentScopeHint:
+      'Änderungen gelten nur für diesen Agenten. Bestehende Unterhaltungen behalten ihre aktuellen Tools.',
+    toolSecretsHint:
+      'API-Schlüssel, Endpunkte und Anbieter, die dieser Agent nutzt. Anbieter-Anmeldungen können zwischen Agenten geteilt werden; gehostete Connector-Konten werden von Agenten geteilt, die dasselbe Nous-Konto verwenden.',
+    openAgentSettings: 'Profileinstellungen',
+    openToolLibrary: 'Tool-Bibliothek durchsuchen',
+    remotePluginHint:
+      'Öffnen Sie dieses Profil auf seinem Gateway, um seine Plugins zu verwalten. Die Plugin-Installation verwendet das verbundene Gateway.',
+    showAllToolsets: (count: number) => `Alle ${count} anzeigen`,
     tabSkills: 'Skills',
     tabToolsets: 'Tools',
     configuringProfile: 'Konfiguriert:',
@@ -2484,8 +2519,7 @@ export const deOverrides = {
     tabPlugins: 'Plugins',
     plugins: {
       agentTitle: 'Agent-Plugins',
-      agentBlurb:
-        'Erweitert den Agenten für das gewählte Profil — Tools, Hooks, Anbieter. Wirkt nach einem Gateway-Neustart.',
+      agentBlurb: 'Erweitert den Agenten für das gewählte Profil — Tools, Hooks, Anbieter. Wirkt nach einem Gateway-Neustart.',
       pageBlurb: 'Ein Plugin kann diese App, den Agent oder beides erweitern – jede Hälfte hat einen eigenen Schalter.',
       halfDesktop: 'Desktop',
       halfDesktopHint: 'diese App, gleich für jedes Profil',
@@ -2910,6 +2944,20 @@ export const deOverrides = {
     }
   },
   messaging: {
+    catalog: {
+      sectionTitle: 'Zum Installieren verfügbar',
+      badges: { official: 'Offiziell', verified: 'Geprüft' },
+      notInstalled: 'Nicht installiert',
+      intro: (name: string) => `${name} ist ein Plugin aus dem Hermes-Katalog. Die Installation aktiviert es, danach kannst du hier die Zugangsdaten eingeben.`,
+      disclosure: 'Offenlegung:',
+      install: 'Installieren',
+      installing: 'Wird installiert…',
+      installed: (name: string) => `${name} installiert`,
+      installedDetail: 'Gib die Zugangsdaten ein, um es zu verbinden.',
+      installFailed: (name: string) => `${name} konnte nicht installiert werden`,
+      lazyOff: 'Automatische Plugin-Installationen sind aus (security.allow_lazy_installs), daher installiert Hermes es nicht von hier.',
+      runCommand: 'Im Terminal installieren:',
+    },
     search: 'Messaging durchsuchen...',
     statusFilter: {
       all: 'Alle',
@@ -3002,7 +3050,8 @@ export const deOverrides = {
     relayLink: {
       title: 'Team Gateway',
       badge: 'Kein Bot-Token nötig',
-      intro: (platform: string) => `${platform} erreicht diesen Agenten über den gemeinsamen Hermes-Bot. Verknüpfe dein ${platform}-Konto damit und schreib dem Bot, um mit deinem Agenten zu sprechen.`,
+      intro: (platform: string) =>
+        `${platform} erreicht diesen Agenten über den gemeinsamen Hermes-Bot. Verknüpfe dein ${platform}-Konto damit und schreib dem Bot, um mit deinem Agenten zu sprechen.`,
       link: (platform: string) => `${platform} verknüpfen`,
       linkAnother: (platform: string) => `Weiteres ${platform}-Konto verknüpfen`,
       linkedAccounts: 'Verknüpfte Konten',
@@ -3017,13 +3066,15 @@ export const deOverrides = {
       waiting: 'Warte darauf, dass der Bot deine Nachricht sieht. Der Code gilt einmal.',
       linked: (platform: string) => `${platform}-Konto verknüpft. Schreib dem Bot, um mit deinem Agenten zu sprechen.`,
       expired: 'Der Code ist abgelaufen, bevor er benutzt wurde. Hol dir einen neuen Code und versuch es erneut.',
-      refused: (platform: string) => `${platform} hat die Verknüpfung abgelehnt. Hol dir einen neuen Code und versuch es erneut.`,
+      refused: (platform: string) =>
+        `${platform} hat die Verknüpfung abgelehnt. Hol dir einen neuen Code und versuch es erneut.`,
       qrAlt: (platform: string) => `QR-Code für den gemeinsamen ${platform}-Bot`,
       managed: 'Von Team Gateway verwaltet',
       managedNote: (platform: string) => `Team Gateway übernimmt auf dieser Instanz das Messaging, daher schaltet das Gateway die direkte ${platform}-Verbindung bei jedem Start ab. Um sie parallel zum Relay zu betreiben, setze GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true in der Umgebung des Gateways (eine direkte Verbindung verhindert das Herunterskalieren auf null und kann Nachrichten doppelt zustellen).`,
       managedIntro: 'Die Konten dieses Agenten werden im Nous Portal verknüpft.',
       openPortal: 'Konten im Nous Portal verknüpfen',
-      noNewAccount: (platform: string) => `Der Code ist nicht mehr aktiv und es ist kein neues Konto erschienen. Falls dein ${platform}-Konto nicht aufgeführt ist, hol dir einen neuen Code und versuche es erneut.`
+      noNewAccount: (platform: string) =>
+        `Der Code ist nicht mehr aktiv und es ist kein neues Konto erschienen. Falls dein ${platform}-Konto nicht aufgeführt ist, hol dir einen neuen Code und versuche es erneut.`
     },
     telegramQr: {
       title: 'Wählen Sie, wie Sie Ihren Telegram-Bot verbinden',
@@ -3305,6 +3356,8 @@ export const deOverrides = {
     remoteOverride: {
       menuItem: 'Mit Remote-Host verbinden…',
       badge: (host: string) => `Läuft auf ${host}`,
+      runHere: 'Auf diesem Computer ausführen…',
+      sandboxed: 'In der Sandbox',
       title: (profile: string) => `${profile} mit einem Remote-Host verbinden`,
       description:
         'Sessions in diesem Profil laufen auf dem von Ihnen festgelegten Remote-Hermes statt auf diesem Computer.',
@@ -3482,8 +3535,7 @@ export const deOverrides = {
     topOfHour: 'Zu jeder vollen Stunde',
     everyHourAt: minute => `Jede Stunde um :${minute}`,
     newCron: 'Neuer Cron',
-    emptyDescNew:
-      'Planen Sie einen Prompt, der nach einem Cron-Ausdruck ausgeführt wird. Hermes führt ihn aus und liefert die Ergebnisse an das von Ihnen gewählte Ziel.',
+    emptyDescNew: 'Planen Sie einen Prompt, der nach einem Cron-Ausdruck ausgeführt wird. Hermes führt ihn aus und liefert die Ergebnisse an das von Ihnen gewählte Ziel.',
     emptyDescSearch: 'Versuchen Sie eine breitere Suchanfrage.',
     emptyTitleNew: 'Noch keine geplanten Jobs',
     emptyTitleSearch: 'Keine Treffer',
@@ -3777,6 +3829,7 @@ export const deOverrides = {
     placeholderStarting: 'Hermes wird gestartet…',
     placeholderReconnecting: 'Verbindung zu Hermes wird wiederhergestellt…',
     placeholderFollowUp: 'Folge senden',
+    browseAllSessions: 'Alle Sessions durchsuchen…',
     newSessionPlaceholders: [
       'Was bauen wir?',
       'Geben Sie Hermes eine Aufgabe',
@@ -3870,25 +3923,19 @@ export const deOverrides = {
         'Einen Prompt für den nächsten Turn einreihen oder eingereihte Prompts auflisten/bearbeiten/entfernen/verschieben/leeren',
       '/steer': 'Nach dem nächsten Tool-Aufruf eine Nachricht einfügen, ohne zu unterbrechen',
       '/goal': 'Ein dauerhaftes Ziel festlegen, an dem Hermes über mehrere Turns arbeitet, bis es erreicht ist',
-      '/heartbeat': 'Einen wiederkehrenden Prompt festlegen, der bei Leerlauf in diese Session zurückkehrt',
       '/refine': 'Diese Unterhaltung jetzt prüfen und Erkenntnisse in Gedächtnis/Skills speichern',
       '/review': 'Einen unabhängigen Subagent starten, der die gerade besprochene Arbeit prüft (PR, Code, Doku)',
       '/loop': 'Einen Prompt in dieser Session in regelmäßigen Abständen erneut ausführen',
       '/plan': 'Einen Markdown-Umsetzungsplan in .hermes/plans/ schreiben, ohne etwas auszuführen',
       '/moa': 'Einen Prompt mit der Standard-Mixture-of-Agents-Vorlage ausführen und dann Ihr Modell wiederherstellen',
-      '/subgoal': 'Zusätzliche Kriterien zum aktiven Ziel hinzufügen oder verwalten',
       '/status': 'Status der aktuellen Session anzeigen',
-      '/egress': 'Status des Docker-Egress-Proxys anzeigen',
       '/context':
         'Detaillierte Ansicht des Kontextfensters mit Nutzungsanzeige, Aufschlüsselung nach Kategorie, Komprimierungsstatistik und Durchsatz anzeigen',
       '/whoami': 'Ihren Zugriff auf Slash-Befehle anzeigen (Admin / Benutzer)',
       '/profile': 'Aktives Hermes-Profil wechseln',
-      '/codex-runtime': 'Codex-App-Server-Runtime für OpenAI/Codex-Modelle umschalten',
       '/personality': 'Eine vordefinierte Persönlichkeit festlegen',
-      '/battery': 'Farbcodierte Akkuanzeige in der Statusleiste umschalten',
       '/timestamps': '[HH:MM]-Zeitstempel bei Nachrichten und /history umschalten',
       '/diff': 'Git-Änderungen im Arbeitsverzeichnis anzeigen',
-      '/focus': 'Fokusansicht umschalten – nur Ihren Prompt und die finale Antwort anzeigen',
       '/yolo': 'YOLO umschalten – gefährliche Befehle automatisch genehmigen',
       '/approvals': 'Dauerhaften Genehmigungsmodus für gefährliche Befehle anzeigen oder festlegen',
       '/reasoning': 'Reasoning-Aufwand oder -Anzeige [<level> [--global]|show|hide|full|clamp]',
@@ -3907,8 +3954,6 @@ export const deOverrides = {
       '/browser': 'Browser des Agenten verwalten [connect|disconnect|status]',
       '/palette': 'Die unscharfe Befehlspalette öffnen (auch Strg+P)',
       '/usage': 'Token-Nutzung und Ratenlimits anzeigen; `reset` löst ein angespartes Codex-Limit-Reset ein',
-      '/subscription': 'Ihren Nous-Tarif ansehen und im Browser ändern',
-      '/topup': 'Ihr Nous-Guthaben anzeigen und die Abrechnung im Portal verwalten',
       '/platform': 'Eine fehlerhafte Gateway-Plattform pausieren, fortsetzen oder auflisten',
       '/version': 'Hermes-Agent-Version anzeigen',
       '/debug': 'Debug-Bericht (Versionen, Konfigurationsschlüssel, Fehlerzähler; kein Logtext): zeigt zuerst den Datenschutzhinweis; /debug upload teilt Links',
@@ -4354,7 +4399,8 @@ export const deOverrides = {
     remoteSetupDesc:
       'Geben Sie die URL Ihres Gateways ein. Hermes Desktop erkennt, ob ein Token oder eine Browser-Anmeldung nötig ist.',
     remoteUrlTitle: 'Gateway-URL',
-    remoteUrlDesc: 'Verwenden Sie die Basis-URL des Hermes Gateways, bei Remote-Gateways einschließlich https://.',
+    remoteUrlDesc:
+      'Verwenden Sie die Basis-URL des Hermes Gateways, bei Remote-Gateways einschließlich https://.',
     remoteUrlPlaceholder: 'https://gateway.example.com/hermes',
     probing: 'Gateway-Authentifizierung wird erkannt...',
     probeError: 'Dieses Hermes Gateway konnte nicht erreicht werden.',
@@ -4560,6 +4606,8 @@ export const deOverrides = {
       daybreakFailed: 'Aktualisierung von Daybreak schlug fehl'
     },
     gatewayMenu: {
+      connectionLabel: 'Verbindung',
+      inferenceLabel: 'Inferenz',
       gateway: 'Gateway',
       connected: 'Verbunden',
       connecting: 'Wird verbunden',
@@ -4573,9 +4621,18 @@ export const deOverrides = {
       connection: label => `Verbindung: ${label}`,
       recentActivity: 'Letzte Aktivität',
       viewAllLogs: 'Alle Logs ansehen →',
-      messagingPlatforms: 'Messaging-Plattformen'
+      messagingPlatforms: 'Messaging-Plattformen',
+      machineStatus: (machine, status) => `Status von ${machine}: ${status}`,
+      checkAgain: 'Erneut prüfen',
+      switchToMachine: 'Zu diesem Gateway wechseln',
+      machineSettings: 'Gateways',
+      restartTitle: 'Gateway neu starten?',
+      restartBody:
+        'Laufende Antworten auf diesem Gateway werden abgebrochen. Es ist in wenigen Sekunden zurück und verbindet sich selbst neu.'
     },
     approvalMode: {
+      perProfile: 'Pro Profil',
+      perProfileDescription: 'Genehmigungsmodi werden pro Profil festgelegt. Öffne einen Bot oder ein Profil, um den Modus zu ändern.',
       title: 'Genehmigungsmodus',
       ariaLabel: mode => `Genehmigungsmodus: ${mode}`,
       manual: 'Manuell',
@@ -4606,6 +4663,12 @@ export const deOverrides = {
       closeCommandCenter: 'Command Center schließen',
       openCommandCenter: 'Command Center öffnen',
       showTerminal: 'Terminal anzeigen',
+      promptCacheLive: 'Cache aktiv',
+      promptCacheCold: 'Cache kalt',
+      promptCacheLiveTitle: until =>
+        `Der Prompt-Cache ist bis ${until} aktiv — deine nächste Nachricht nutzt ihn, kostet weniger und startet schneller`,
+      promptCacheColdTitle: 'Der Prompt-Cache ist kalt — deine nächste Nachricht verarbeitet den ganzen Prompt zum vollen Preis neu',
+      togglePromptCache: 'Prompt-Cache',
       hideTerminal: 'Terminal ausblenden',
       gateway: 'Gateway',
       gatewayReady: 'bereit',
@@ -4831,6 +4894,7 @@ export const deOverrides = {
     hideStripTab: title => `${title} ausblenden`,
     zoneMenuLabel: title => `Zonenoptionen für ${title}`,
     lastTabKeptTitle: 'Letzter Tab bleibt',
+    resizePanes: 'Bereiche anpassen',
     lastTabKeptBody:
       'Diese Zone braucht mindestens einen sichtbaren Tab. Zeigen Sie zuerst einen anderen Tab an oder klappen Sie die ganze Seitenleiste ein.',
     toggleStripTab: title => `${title}-Tab umschalten`,
@@ -5074,7 +5138,7 @@ export const deOverrides = {
         },
         usage_window: {
           title: 'Enthaltene Nutzung aufgebraucht',
-          body: 'Die enthaltene Nutzung Ihres Plans ist bis zum Zurücksetzen aufgebraucht. Laden Sie in /topup Credits auf, um weiterzumachen.'
+          body: 'Die enthaltene Nutzung Ihres Plans ist bis zum Zurücksetzen aufgebraucht. Laden Sie in /billing topup Credits auf, um weiterzumachen.'
         }
       },
       errorAuthKinds: {
@@ -5136,7 +5200,8 @@ export const deOverrides = {
       readAloud: 'Vorlesen',
       copyFullResponse: 'Vollständige Antwort kopieren',
       readAloudFullResponseHint: 'Umschalt-Klick: vollständige Antwort vorlesen',
-      contentRefusedNotice: 'Diese Nachricht wurde vom Sicherheitsfilter des Modells abgelehnt – versuche eine andere Anfrage.',
+      contentRefusedNotice:
+        'Diese Nachricht wurde vom Sicherheitsfilter des Modells abgelehnt – versuche eine andere Anfrage.',
       editMessage: 'Nachricht bearbeiten',
       expandMessage: 'Nachricht aufklappen',
       scrollToBottom: 'Nach unten scrollen',
@@ -5152,25 +5217,7 @@ export const deOverrides = {
       sendEdited: 'Bearbeitete Nachricht senden',
       attachingFile: 'Hängt an…'
     },
-    approval: {
-      gatewayDisconnected: 'Hermes-Gateway ist nicht verbunden',
-      sendFailed: 'Genehmigungsantwort konnte nicht gesendet werden',
-      reconnect: 'Neu verbinden',
-      timedOutSystemLine:
-        'Die Freigabe ist abgelaufen — der Befehl wurde nicht ausgeführt. Bitten Sie Hermes, es erneut zu versuchen, oder erhöhen Sie das Limit unter Einstellungen → Sicherheit → Freigabe-Timeout.',
-      openSafetySettings: 'Sicherheitseinstellungen öffnen',
-      run: 'Ausführen',
-      command: 'Befehl',
-      moreOptions: 'Weitere Genehmigungsoptionen',
-      allowSession: 'Diese Session erlauben',
-      alwaysAllowMenu: 'Immer erlauben…',
-      jumpToApproval: 'Genehmigung erforderlich',
-      reject: 'Ablehnen',
-      alwaysTitle: 'Diesen Befehl immer erlauben?',
-      alwaysDescription: pattern =>
-        `Dies fügt das Muster „${pattern}“ Ihrer dauerhaften Zulassungsliste hinzu (~/.hermes/config.yaml). Hermes fragt bei solchen Befehlen nicht mehr nach – weder in dieser noch in zukünftigen Sessions.`,
-      alwaysAllow: 'Immer erlauben'
-    },
+    approval: deApproval,
     clarify: deClarify,
     themePicker: deThemePicker,
     catalogInstall: {
@@ -5452,7 +5499,11 @@ export const deOverrides = {
   },
   desktop: {
     audioReadFailed: 'Aufgenommenes Audio konnte nicht gelesen werden',
+    sessionOpenFailed: 'Diese Session konnte nicht geöffnet werden',
     sessionUnavailable: 'Session nicht verfügbar',
+    sessionOwnerConflictTitle: 'Chat konnte nicht geöffnet werden',
+    sessionOwnerConflictBody:
+      'Ein anderer Chat mit derselben ID ist bereits geöffnet. Schließe ihn zuerst oder öffne diesen Chat in einem neuen Fenster.',
     createSessionFailed: 'Neue Session konnte nicht erstellt werden',
     promptFailed: 'Prompt fehlgeschlagen',
     providerCredentialRequired:
