@@ -25,16 +25,24 @@
   --portal-font-display: var(--dt-font-chosen, 'Oswald'), var(--dt-font-sans);
   /* Every other line of UI. */
   --portal-font-body: var(--dt-font-chosen, 'Mona Sans'), var(--dt-font-sans);
-  /* Paths, ids, code and an agent's own words (the SOUL preview, 877:4245): the theme's mono, the
-     bundled JetBrains Mono standing in for Aeonik Fono. */
+  /* Raw data only: code, paths, ids, slugs and backend output, where columns and glyph shapes carry
+     meaning. The theme's mono, the bundled JetBrains Mono standing in for Aeonik Fono. */
   --portal-font-mono: var(--dt-font-mono);
+  /* Signal text drawn in the mono face (Figma's Nous/Uppercase and Nous/Metadata: tags, statuses,
+     eyebrows, keycaps, captions, status-bar chips, an agent's own words). It is read, not parsed,
+     so a chosen font leads it too; without one it is the mono face Figma draws. */
+  --portal-font-signal: var(--dt-font-chosen, var(--dt-font-mono)), var(--dt-font-mono);
 
   /* Page H1, agent name (1036:7378). */
   --portal-type-display-xl-size: 2.5rem;
   /* Panel title, sub-page H2, dialog and drawer title (1036:7476, 1038:7797). */
   --portal-type-display-lg-size: 1.875rem;
+  /* Messaging platform drawer title (HADESK-411, Figma 2937:10668: Oswald Light 36/44). */
+  --portal-type-display-md-size: 2.25rem;
+  /* Global nav brand mark (HADESK-265 / Figma 2659:20401: Oswald Light 20/24, -1%). */
+  --portal-type-display-sm-size: 1.25rem;
   /* Section heading, stat value (1036:7481). */
-  --portal-type-section-size: 0.9375rem;
+  --portal-type-section-size: 0.875rem;
   /* Row label, button, tab, input value (label 500, body 400); a dialog's body, its field labels and
      its lists (design review 2026-11-17: 14px body in the redesign). */
   --portal-type-body-size: 0.875rem;
@@ -44,33 +52,45 @@
   /* Timestamps, row meta, the composer's model row (906:19738). */
   --portal-type-meta-size: 0.75rem;
   /* Nav counts, tags, keycaps, the "You" label (1036:7434). */
-  --portal-type-micro-size: 0.6875rem;
+  --portal-type-micro-size: 0.75rem;
+  /* The simplified composer's own two steps (HADESK-378, Yuna's prototype): the editor is 15/22, the
+     queued line and the sub-row's pills ride the prototype's 13. */
+  --portal-type-composer-size: 0.9375rem;
+  --portal-type-composer-line: 1.375rem;
+  --portal-type-compact-size: 0.8125rem;
   /* UPPERCASE group labels, table headers, stat labels, menu labels (1036:7408). */
-  --portal-type-caption-size: 0.625rem;
-  /* UPPERCASE DEFAULT / RUNNING / EMPTY chips (1036:7318): 10px minimum for legibility. */
-  --portal-type-chip-size: 0.625rem;
+  --portal-type-caption-size: 0.75rem;
+  /* UPPERCASE DEFAULT / RUNNING / EMPTY chips (1036:7318). */
+  --portal-type-chip-size: 0.75rem;
   /* The smallest text a field may use on a coarse pointer in the browser: iOS Safari zooms into any
      focused field under 16px (px, not rem: the zoom rule reads CSS pixels). */
   --portal-type-field-touch-min: 16px;
 
-  /* Global Settings (16292:16447): the H1 at Figma's 48px line and -1px tracking; row labels in the
-     16px body (Nous/Body 22.4 line); descriptions in the mono signal font. */
+  /* Global Settings (16292:16447): the H1 at Figma's display tracking (Oswald ExtraLight); row labels
+     in the 14px body; descriptions in Mona Sans (the mono face is for raw data only). */
   --portal-settings-h1-line: 3rem;
-  --portal-settings-h1-tracking: -1px;
-  --portal-settings-row-label-size: 1rem;
+  --portal-settings-h1-tracking: var(--portal-tracking-title);
+  --portal-settings-row-label-size: 0.875rem;
   --portal-settings-row-label-line: 1.4;
   /* Section heads: Nous/Compact SemiBold on a 20px line, at the UI step (Figma's 13 drawn at 14). */
   --portal-settings-section-line: 1.25rem;
-  --portal-settings-meta-font: var(--portal-font-mono);
+  --portal-settings-meta-font: var(--portal-font-body);
 
-  /* Weights: four steps only (Display Light 300, Body Regular 400, UI Medium 500, SemiBold 600). */
+  /* Weights (HADESK-332): Oswald display headers stay Regular 400; Mona Sans shifts up one step
+     (400 -> 500, 500 -> 600, 600/700 unchanged) for legibility on dark surfaces. */
+  --portal-weight-display: 400;
   --portal-weight-light: 300;
-  --portal-weight-regular: 400;
-  --portal-weight-medium: 500;
+  --portal-weight-regular: 500;
+  --portal-weight-medium: 600;
   --portal-weight-semibold: 600;
+  --font-weight-normal: 500;
+  --font-weight-medium: 600;
 
-  /* Tracking per role: display titles tighten, small UI opens up, captions and chips open most. */
-  --portal-tracking-display: -0.01em;
+  /* Tracking per role: display headers take -1px (HADESK-332), small UI opens up,
+     captions and chips open most. */
+  --portal-tracking-title: -1px;
+  --portal-tracking-overview: -1px;
+  --portal-tracking-display: -1px;
   --portal-tracking-ui: 0.01em;
   --portal-tracking-chip: 0.04em;
   --portal-tracking-caption: 0.06em;

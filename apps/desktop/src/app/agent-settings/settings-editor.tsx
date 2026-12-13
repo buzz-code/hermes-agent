@@ -19,12 +19,12 @@ import { PluginSettingsPane, usePluginSettingsRoute } from '../settings/plugin-s
 import { SettingsBreadcrumbContext } from '../settings/primitives'
 import { SettingsOwnerContext } from '../settings/profile-scope'
 import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from '../settings/providers-settings'
-import { SettingsDisclosure } from '../settings/settings-card'
+import { SettingsDisclosure, SettingsOverview } from '../settings/settings-card'
 import type { SettingsPageProps } from '../settings/types'
 import { VaultSettings } from '../settings/vault-settings'
 
-import { useAgentSettingsCopy } from './copy'
 import type { AgentRouteOwner, AgentSettingsOwner } from './data'
+import { agentSettingsLabels, type AgentSettingsLabels } from './labels'
 import { useAgentSettingsEditorCopy } from './settings-copy'
 import type { AgentCapabilityCounts } from './settings-counts'
 import { AgentGeneralSettings, AgentInstructionsSettings } from './settings-general'
@@ -43,15 +43,9 @@ interface AgentSettingsEditorProps extends SettingsPageProps {
   onProfileRenamed: (name: string) => Promise<void>
   /** Counts from data the agent page already holds; absent ones stay blank. */
   counts?: AgentCapabilityCounts
-  /** The sections menu lives in the page's sidebar panel (1036:7189); when that panel is folded
-   *  away or the window is too narrow for it, the editor draws the menu above its page instead. */
-  inlineNavigation?: boolean
+  /** False for a page the new header already names: no vertical settings list and no second H2. */
+  chrome?: boolean
 }
-
-export type AgentSettingsLabels = Record<
-  AgentSettingsSection | 'agent' | 'behavior' | 'capabilities' | 'access' | 'runtime',
-  string
->
 
 /** Mounted only by the redesign's owner gate. All embedded controls share that immutable owner. */
 export function AgentSettingsEditor(props: AgentSettingsEditorProps) {
@@ -66,34 +60,9 @@ export function AgentSettingsEditor(props: AgentSettingsEditorProps) {
 
 /** The section and group names the agent settings menu and page headings share. */
 export function useAgentSettingsLabels(): AgentSettingsLabels {
-  const { t } = useI18n()
-  const c = useAgentSettingsEditorCopy()
-  const a = useAgentSettingsCopy()
+  const { locale, t } = useI18n()
 
-  return {
-    agent: t.sidebar.filter.profile,
-    behavior: a.behavior,
-    capabilities: a.capabilities,
-    access: c.access,
-    runtime: c.runtime,
-    general: c.general,
-    instructions: a.instructions,
-    model: a.model,
-    chat: t.settings.sections.chat,
-    memory: t.settings.sections.memory,
-    voice: a.voice,
-    tools: a.tools,
-    skills: a.skills,
-    plugins: t.skills.tabPlugins,
-    messaging: t.sidebar.nav.messaging,
-    schedules: t.cron.title,
-    safety: c.safety,
-    browser: c.browser,
-    providers: c.providers,
-    workspace: t.settings.sections.workspace,
-    limits: c.limits,
-    'tools-advanced': a.tools
-  }
+  return agentSettingsLabels(t, locale)
 }
 
 /** Open a settings section in place (the URL is the selection, so deep links and Back work). */
@@ -105,10 +74,11 @@ export function useOpenAgentSettingsSection() {
     navigate({ pathname: location.pathname, search: agentSettingsSearch(location.search, next) }, { replace: true })
 }
 
+// health: allow CC -- HADESK-380: the editor's section switch is the page table; the chrome flag adds one guarded wrapper, not a second renderer
 function AgentSettingsEditorContent({
+  chrome = true,
   owner,
   counts,
-  inlineNavigation = false,
   onClose,
   onConfigSaved,
   onMainModelChanged,
@@ -132,27 +102,33 @@ function AgentSettingsEditorContent({
   // disclosure is one page and keeps its place.
   const shownPage = section === 'tools-advanced' ? 'tools' : section
 
-  useLayoutEffect(() => {
+  const resetScroll = () => {
+    const scroller = bodyRef.current?.closest<HTMLElement>('[data-slot="page-scroll"]')
+
+    if (scroller) {
+      scroller.scrollTop = 0
+    }
+
     if (bodyRef.current) {
       bodyRef.current.scrollTop = 0
     }
-  }, [shownPage])
+  }
+
+  useLayoutEffect(resetScroll, [shownPage])
 
   function openPage(key: string, value: string) {
-    if (bodyRef.current) {
-      bodyRef.current.scrollTop = 0
-    }
+    resetScroll()
 
     const next = new URLSearchParams(location.search)
     next.set(key, value)
-    navigate({ pathname: location.pathname, search: `?${next}` }, { replace: true })
+    void navigate({ pathname: location.pathname, search: `?${next}` }, { replace: true })
   }
 
   const { capability, config: configSection } = section ? AGENT_SETTINGS_PAGES[section] : {}
 
   return (
-    <div className="agent-settings-editor" data-inline-navigation={inlineNavigation || undefined}>
-      {inlineNavigation && (
+    <div className="agent-settings-editor" data-chrome={chrome ? undefined : 'page'}>
+      {chrome && (
         <>
           <AgentSettingsNavigation
             ariaLabel={t.commandCenter.settings}
@@ -164,8 +140,8 @@ function AgentSettingsEditorContent({
           <AgentSettingsSectionPicker counts={counts?.nav} labels={labels} onOpen={open} section={section} />
         </>
       )}
-      <section aria-label={t.commandCenter.settings} className="agent-settings-body scroll-fade-y" ref={bodyRef}>
-        <AgentSettingsHeading counts={counts} labels={labels} section={section} />
+      <section aria-label={t.commandCenter.settings} className="agent-settings-body" ref={bodyRef}>
+        {chrome && <AgentSettingsHeading counts={counts} labels={labels} section={section} />}
         {section === 'general' && <AgentGeneralSettings onProfileRenamed={onProfileRenamed} owner={owner} />}
         {section === 'instructions' && <AgentInstructionsSettings owner={owner} />}
         {configSection && (
@@ -318,7 +294,7 @@ function AgentCapabilitiesSettings({
 }
 
 /** The tool API keys, grouped by the toolset that calls each (895:23456). */
-function AgentToolKeys({ owner }: { owner: AgentSettingsOwner }) {
+export function AgentToolKeys({ owner }: { owner: AgentSettingsOwner }) {
   const copy = useAgentCapabilityCopy()
   const { data: toolsets } = useToolsetsQuery(owner)
 
@@ -365,6 +341,7 @@ function AgentProviderSettings({
 
   const providers = (view: ProviderView) => (
     <ProvidersSettings
+      embedded
       onClose={onClose}
       onConfigSaved={onConfigSaved}
       onMainModelChanged={onMainModelChanged}
@@ -378,7 +355,7 @@ function AgentProviderSettings({
   }
 
   return (
-    <>
+    <SettingsOverview>
       {PROVIDER_SECTIONS.map(view => (
         <section className="agent-settings-group" id={`agent-providers-${view}`} key={view}>
           <h3>{titles[view]}</h3>
@@ -395,7 +372,7 @@ function AgentProviderSettings({
       {requested === 'local' && (
         <Button onClick={() => onViewChange('local')}>{t.settings.nav.providerLocalModels}</Button>
       )}
-    </>
+    </SettingsOverview>
   )
 }
 

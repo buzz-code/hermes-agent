@@ -31,16 +31,20 @@ const NewAgentDialog = lazy(() => import('@/app/agent-settings/new-agent-dialog'
 
 interface SimplifiedAgentListProps {
   query: string
+  filtering?: boolean
   revealSession?: { key: string } | null
   agents: ReturnType<typeof useSimplifiedAgents>
   allSessions: SessionInfo[]
   expanded: Record<string, boolean>
+  /** Chats shown in Pinned, omitted from resting agent lists so all-pinned agents show no dead fold. */
+  pinnedKeys?: ReadonlySet<string>
   /** The header's own action, ahead of New agent: New group chat while an empty Group chats stands
    *  down (HADESK-132). */
   headerAction?: ReactNode
   onToggle: (id: string, open: boolean) => void
   onResumeSession: (id: string, row?: SessionInfo) => void
   renderSessions: (sessions: SessionInfo[], agent: SimplifiedAgent) => ReactNode
+  hasMore?: (agent: SimplifiedAgent) => boolean
 }
 
 function useOpenAgent(owner: string | null) {
@@ -153,23 +157,44 @@ function useAgentScroll({ agents, allSessions, revealSession }: SimplifiedAgentL
       return
     }
 
-    const save = () => {
-      if (restored.current) {
-        $sidebarAgentScroll.set(scroller.scrollTop)
+    let timer: number | undefined
+    let pending: number | null = null
+
+    const flush = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        timer = undefined
       }
+      if (pending !== null && restored.current) {
+        $sidebarAgentScroll.set(pending)
+        pending = null
+      }
+    }
+
+    const save = () => {
+      if (!restored.current) {
+        return
+      }
+      pending = scroller.scrollTop
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+      }
+      timer = window.setTimeout(flush, 200)
     }
 
     const takeControl = () => {
       restored.current = true
     }
-
     scroller.addEventListener('scroll', save, { passive: true })
     scroller.addEventListener('wheel', takeControl, { passive: true })
     scroller.addEventListener('touchstart', takeControl, { passive: true })
     scroller.addEventListener('keydown', takeControl)
 
     return () => {
-      save()
+      if (restored.current && pending === null && scroller.scrollTop !== $sidebarAgentScroll.get()) {
+        pending = scroller.scrollTop
+      }
+      flush()
       scroller.removeEventListener('scroll', save)
       scroller.removeEventListener('wheel', takeControl)
       scroller.removeEventListener('touchstart', takeControl)
@@ -243,11 +268,21 @@ export function SimplifiedAgentList(props: SimplifiedAgentListProps) {
 
   const offers = useNewAgentOffers(props.agents)
   const query = props.query.trim()
-  // Each machine's row offers New agent; the header stands in while no row is on screen.
-  const rowsShown = open && (!query || props.agents.agents.some(agent => agentMatches(props.agents, agent, query)))
-
   // The badge counts what the section lists: hidden agents live in their own row below it.
   const listed = props.agents.agents.filter(agent => !hidden.includes(agentKey(agent))).length
+  // Each machine's row offers New agent; the header stands in while no machine row is on screen.
+  // An empty or fully hidden list still needs that entry, or hiding would strand the user.
+  const rowsShown =
+    open &&
+    (query
+      ? props.agents.agents.some(agent => agentMatches(props.agents, agent, query))
+      : props.filtering
+        ? props.agents.agents.some(
+            agent =>
+              !hidden.includes(agentKey(agent)) &&
+              (props.agents.sessionsByAgent.get(agentKey(agent))?.length ?? 0) > 0
+          )
+        : listed > 0)
 
   return (
     <section

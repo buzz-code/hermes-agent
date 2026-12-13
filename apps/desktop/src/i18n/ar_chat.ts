@@ -33,6 +33,7 @@ export const arChat = {
     stopDictation: 'إيقاف الإملاء',
     transcribingDictation: 'جار تفريغ الإملاء',
     voiceControls: 'صوت',
+    sessionControls: 'عناصر تحكم الجلسة',
     voiceDictation: 'إملاء صوتي',
     lookupLoading: 'جار البحث...',
     lookupNoMatches: 'لا توجد نتائج',
@@ -194,6 +195,8 @@ export const arChat = {
     showStack: 'إظهار لوحة الحالة',
     agents: 'الوكلاء',
     background: count => `${count} في الخلفية`,
+    backgroundTask: 'مهمة في الخلفية',
+    subagent: 'وكيل فرعي',
     goalActive: 'الهدف نشط',
     goalBlocked: 'الهدف متعذر',
     goalDone: 'اكتمل الهدف',
@@ -338,16 +341,18 @@ export const arChat = {
       branchOffFrom: base => `فرع جديد من ${base}`,
       switchTo: branch => `التبديل إلى ${branch}`,
       switchFailed: branch => `تعذّر التبديل إلى ${branch}`,
+      branchInFolder: (branch, folder) => `${branch}، مسحوب في ${folder}`,
       worktrees: 'أشجار العمل'
     }
   },
   prompts: {
     gatewayDisconnected: 'البوابة غير متصلة',
     sudoSendFailed: 'فشل إرسال كلمة مرور sudo',
+    sudoRequestClosed: 'توقف الأمر عن انتظار كلمة المرور. شغّله مرة أخرى.',
     secretSendFailed: 'فشل إرسال السر',
     sudoTitle: 'مطلوب sudo',
     sudoDesc:
-      'راجع الأمر قبل إدخال كلمة مرور sudo. تُرسل كلمة المرور إلى الوكيل الذي ينفّذه وتُحفظ مؤقتًا لهذه الجلسة.',
+      'راجع الأمر قبل إدخال كلمة مرور sudo. يحتفظ بها Hermes في الذاكرة ويمرّرها إلى sudo، لا إلى النموذج، لهذا الأمر ولأي أمر sudo لاحق في هذه الجلسة. لا يزال ناتج الأمر يُرسل إلى النموذج.',
     sudoCommandUnavailable: 'لم يقدّم هذا الوكيل الأمر. ألغِ الطلب إذا لم تتمكن من التحقق منه في المحادثة.',
     sudoInstallDesc:
       'يحتاج Hermes إلى كلمة مرور sudo لتثبيت حزم Bot Screen (TigerVNC + Xfce) على مضيف البوابة. تُرسل إلى ذلك المضيف فقط.',
@@ -395,6 +400,7 @@ export const arChat = {
     emptySlashCommand: 'أمر slash فارغ',
     slashCommandIgnoredTitle: 'لم يتم إرسال الأمر',
     slashCommandIgnoredBody: 'لا يمكن دمج أوامر slash مع المرفقات. أزل المرفق أو أرسل الأمر بشكل منفصل.',
+    steerAttachmentsIgnoredBody: 'لا يمكن للتوجيه أن يحمل مرفقات؛ استخدم /queue أو أرسله بعد انتهاء الدور.',
     desktopCommands: 'أوامر سطح المكتب',
     skillCommandsAvailable: count => `${count} أمر مهارة متاح`,
     warningLine: message => `تحذير: ${message}`,

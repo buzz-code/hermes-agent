@@ -15,36 +15,50 @@ import { ContribBoundary, ContribRender } from '@/contrib/react/boundary'
 import { useContributions } from '@/contrib/react/use-contributions'
 import { $activeConnectionId } from '@/store/connections'
 import { $gateway } from '@/store/gateway'
-import { $showsAdvancedChrome } from '@/store/interface-mode'
 import { $chatOnboardingSolo } from '@/store/onboarding-intro'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $freshDraftReady, $gatewayState } from '@/store/session'
 import { $focusedSessionIsTile } from '@/store/session-focus'
 import { $setupGuideOnboarding } from '@/store/shell-policy'
 import { usePortalShell } from '@/store/shell-variant'
-import { $statusbarVisible } from '@/store/statusbar-prefs'
 
 import { ChatView } from '../chat'
 import { ChatSidebar } from '../chat/sidebar'
 import { PortalSidebar } from '../chat/sidebar/portal/portal-sidebar'
 import { SplashCoveredRoutes } from '../discovery/splash-layer'
 import { type PageFrameKind, WorkspacePageFallback } from '../overlays/page-header-skeleton'
-import { ArtifactsView, CapabilitiesView, DesignSystemView, MessagingView } from '../page-views'
-import { PortalGatewayMenuPanel } from '../redesign/portal-gateway-menu-panel'
+import {
+  ArtifactsView,
+  CapabilitiesView,
+  ConnectionsView,
+  DesignSystemView,
+  InboxView,
+  MessagingView
+} from '../page-views'
 import { PortalStatusBarItems, PortalSystemStatus } from '../redesign/portal-status-bar'
 import { TerminalPaneChrome } from '../right-sidebar/terminal/chrome'
-import { contributedRoutes, isOverlayView, NEW_CHAT_ROUTE, ROUTES_AREA, sessionRoute } from '../routes'
+import {
+  CAPABILITIES_ROUTE,
+  CONNECTIONS_ROUTE,
+  contributedRoutes,
+  isOverlayView,
+  MESSAGING_ROUTE,
+  NEW_CHAT_ROUTE,
+  ROUTES_AREA,
+  sessionRoute
+} from '../routes'
 import { backupSettingsHrefForLegacy } from '../settings/backup-palette'
 import { useStatusSnapshot } from '../shell/hooks/use-status-snapshot'
 import { useStatusbarItems } from '../shell/hooks/use-statusbar-items'
 import { ModelMenuPanel } from '../shell/model-menu-panel'
 import { ReasoningMenuPanel } from '../shell/reasoning-menu-panel'
-import { StatusbarControls } from '../shell/statusbar-controls'
+import { type SetStatusbarItemGroup, StatusbarControls } from '../shell/statusbar-controls'
 
 import { latestChatActions, latestSidebarActions } from './latest-actions'
 import { setStatusbarItemGroup, useStatusbarContributions } from './panes'
 import { useStatusRequester } from './status-requester'
 import type { SidebarActions, WiringActions } from './types'
+
 
 export function LegacySessionRedirect() {
   const { sessionId } = useParams()
@@ -57,6 +71,50 @@ function MoveToCloudRedirect() {
   return <Navigate replace to={backupSettingsHrefForLegacy(useLocation().search)} />
 }
 
+/** The rail split Capabilities into Connections and Capabilities. In the redesign, a deep link or
+ *  bookmark to the connector or messaging tab of the old page belongs on Connections; classic keeps
+ *  its single four-tab page exactly as it was. */
+function CapabilitiesWorkspacePage({
+  setStatusbarItemGroup,
+  surface
+}: {
+  setStatusbarItemGroup?: SetStatusbarItemGroup
+  surface?: 'all' | 'capabilities' | 'connections'
+}) {
+  const portal = usePortalShell()
+  const { hash, search } = useLocation()
+  const tab = new URLSearchParams(search).get('tab')
+
+  if (portal && (tab === 'connectors' || tab === 'messaging')) {
+    return <Navigate replace to={`${CONNECTIONS_ROUTE}${search}${hash}`} />
+  }
+  return <CapabilitiesView setStatusbarItemGroup={setStatusbarItemGroup} surface={surface} />
+}
+
+/** Classic shell keeps its single four-tab Capabilities page and separate Messaging route; if a
+ *  user flips out of the redesign while on `/connections`, land them back on the classic equivalent. */
+function ConnectionsWorkspacePage({ setStatusbarItemGroup }: { setStatusbarItemGroup?: SetStatusbarItemGroup }) {
+  const portal = usePortalShell()
+  const { hash, search } = useLocation()
+
+  if (!portal) {
+    const params = new URLSearchParams(search)
+    const tab = params.get('tab')
+
+    if (tab === 'messaging') {
+      params.delete('tab')
+      const qs = params.toString()
+
+      return <Navigate replace to={`${MESSAGING_ROUTE}${qs ? `?${qs}` : ''}${hash}`} />
+    }
+
+    params.set('tab', 'connectors')
+
+    return <Navigate replace to={`${CAPABILITIES_ROUTE}?${params}${hash}`} />
+  }
+
+  return <ConnectionsView setStatusbarItemGroup={setStatusbarItemGroup} />
+}
 export const SidebarSurface = memo(function SidebarSurface({
   actions,
   currentView
@@ -99,7 +157,7 @@ export const StatusbarSurface = memo(function StatusbarSurface({
   chatOpen,
   chatStatus,
   commandCenterOpen,
-  onClose
+  variant
 }: {
   actions: WiringActions
   agentsOpen: boolean
@@ -107,13 +165,10 @@ export const StatusbarSurface = memo(function StatusbarSurface({
   /** The redesign's status bar chips, in place of the classic bar. */
   chatStatus?: boolean
   commandCenterOpen: boolean
-  onClose?: () => void
+  /** The Settings ▸ System readout: the status items only, without the bar's chrome. */
+  variant?: 'system'
 }) {
   const portal = usePortalShell()
-  const advanced = useStore($showsAdvancedChrome)
-  // The mode-resolved bar visibility: in Simple it is up exactly when the bar carries something
-  // that must stay reachable (the free tier's Sign in, onboarding progress).
-  const statusbarVisible = useStore($statusbarVisible)
   const activeConnectionId = useStore($activeConnectionId)
   const activeGatewayProfile = useStore($activeGatewayProfile)
   const gatewayState = useStore($gatewayState)
@@ -157,22 +212,8 @@ export const StatusbarSurface = memo(function StatusbarSurface({
     return <PortalStatusBarItems contributed={contributed} items={portalItems} />
   }
 
-  if (onClose) {
-    return (
-      <>
-        <PortalGatewayMenuPanel
-          gatewayState={gatewayState}
-          inferenceStatus={inferenceStatus}
-          key={gatewayScope}
-          onClose={onClose}
-          onOpenSystem={() => actions.openCommandCenterSection('system')}
-          statusSnapshot={statusSnapshot}
-        />
-        {(advanced || statusbarVisible) && (
-          <PortalSystemStatus contributed={contributed} items={portalItems} />
-        )}
-      </>
-    )
+  if (variant === 'system') {
+    return <PortalSystemStatus contributed={contributed} items={portalItems} />
   }
 
   return <StatusbarControls items={statusbarItems} leftItems={leftStatusbarItems} sidebar={portal} />
@@ -269,7 +310,14 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
   const pageRoutes = (
     <>
       <Route
-        element={page(<CapabilitiesView setStatusbarItemGroup={setStatusbarItemGroup} />, 'capabilities')}
+        element={page(<ConnectionsWorkspacePage setStatusbarItemGroup={setStatusbarItemGroup} />, 'capabilities')}
+        path="connections"
+      />
+      <Route
+        element={page(
+          <CapabilitiesWorkspacePage setStatusbarItemGroup={setStatusbarItemGroup} surface="capabilities" />,
+          'capabilities'
+        )}
         path="capabilities"
       />
       <Route
@@ -280,6 +328,7 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
         element={page(<ArtifactsView setStatusbarItemGroup={setStatusbarItemGroup} />, 'library')}
         path="artifacts"
       />
+      <Route element={page(<InboxView />, 'page')} path="inbox" />
       <Route element={page(<DesignSystemView />, 'page')} path="design-system" />
       <Route element={null} path="agents" />
       <Route element={null} path="command-center" />

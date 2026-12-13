@@ -107,7 +107,6 @@ export interface PlanUsage {
   kind: string
   plan?: string | null
   gauges?: PlanUsageGauge[]
-  top_tier_model_ids?: string[]
   subscription_model_ids?: string[]
   featured_model_ids?: string[]
   paused_reason?: string | null
@@ -126,6 +125,7 @@ export interface PlanUsageGauge {
 export interface SubscriptionStateResult {
   ok: boolean
   logged_in: boolean
+  paid_plan?: boolean | null
   is_admin?: boolean | null
   can_change_plan?: boolean | null
   org_name?: string | null
@@ -312,7 +312,7 @@ export interface DelegationStatusResult {
   max_spawn_depth: number
   max_concurrent_children: number
 }
-/** One live child from ``tools/delegate_tool_registry.py::list_active_subagents`` (the record is extended by the child runner — ``missed_steer`` etc. — so it stays open). */
+/** One live child from ``agent/subagents/registry.py::list_active_subagents`` (the record is extended by the child runner — ``missed_steer`` etc. — so it stays open). */
 export interface ActiveSubagent {
   subagent_id: string
   parent_id?: string | null
@@ -773,7 +773,7 @@ export interface SharedMetricsDesktopFeatureUseParams {
 export interface OkResult {
   ok?: boolean
 }
-/** ``kind`` notice_dismissed|error_toast|renderer_crash|backend_disconnect|slow_frame; ``detail`` a closed code-defined word for that kind (notice id, error category, crash reason, drop reason, frame duration bucket), never message text. */
+/** A Desktop friction kind and its code-defined detail (e.g. limit_card_shown / free_plan_limit). Both are checked against the shared metrics vocabulary; never send message text. */
 export interface SharedMetricsDesktopFrictionParams {
   profile?: string | null
   kind: string
@@ -861,7 +861,10 @@ export interface ModelOptionProvider {
   free_tier_row?: boolean | null
   unavailable_models?: string[] | null
   plan_usage?: PlanUsage | null
-  usage_levels?: Record<string, string> | null
+  usage_multipliers?: Record<string, number> | null
+  usage_basis?: string | null
+  usage_basis_name?: string | null
+  usage_free_models?: string[] | null
   limit?: ProviderLimit | null
   usage?: ProviderUsage | null
   [key: string]: unknown
@@ -871,6 +874,7 @@ export interface ModelCapabilities {
   fast: boolean
   ultrafast?: boolean
   daybreak?: boolean
+  context_window?: number | null
   reasoning: boolean
   can_disable_reasoning?: boolean | null
 }
@@ -1401,7 +1405,7 @@ export interface ConnectorPolicySetResult {
   revision: string
   effective: ConnectorPolicyEffectiveUnrestricted | ConnectorPolicyEffectiveDenyAll | ConnectorPolicyEffectiveAllow | ConnectorPolicyEffectiveDeny
 }
-/** ``tools/bot_desktop/runtime.py::DesktopStatus`` plus the lease and the profile it speaks for. */
+/** ``bots/desktop/runtime.py::DesktopStatus`` plus the lease and the profile it speaks for. */
 export interface DisplayStatus {
   profile: string
   supported: boolean
@@ -1428,7 +1432,7 @@ export interface DisplayImageSwitch {
   target_image: string
   containers: number
 }
-/** ``tools/bot_desktop/lease.py::Lease`` as clients may see it: the holder's viewer id is a capability and never leaves the gateway; ``viewer_hash`` lets the holder recognise itself. */
+/** ``bots/desktop/lease.py::Lease`` as clients may see it: the holder's viewer id is a capability and never leaves the gateway; ``viewer_hash`` lets the holder recognise itself. */
 export interface DisplayLease {
   holder: LeaseHolder
   viewer_id?: null
@@ -1934,7 +1938,7 @@ export interface BotRelayRosterSyncParams {
   profile?: string | null
   agents?: RelayAgentRow[] | null
 }
-/** A roster row the Desktop pushes (``tools/bot_relay.py::_normalize_roster_row``); invalid rows are dropped server-side, so the shape stays open. */
+/** A roster row the Desktop pushes (``bots/relay.py::_normalize_roster_row``); invalid rows are dropped server-side, so the shape stays open. */
 export interface RelayAgentRow {
   profile?: string | null
   handle?: string | null
@@ -1954,7 +1958,7 @@ export interface BotRelayOutboxDrainParams {
 export interface BotRelayOutboxDrainResult {
   envelopes: RelayEnvelope[]
 }
-/** ``tools/bot_relay.py::enqueue_envelope``. */
+/** ``bots/relay.py::enqueue_envelope``. */
 export interface RelayEnvelope {
   id: string
   created_at: number
@@ -2005,7 +2009,7 @@ export interface BotDeliveryListResult {
   sender: string
   deliveries: BotDeliveryRow[]
 }
-/** ``tools/bot_delivery_status.py::list_sender_deliveries``. ``since`` is the receipt's last write (epoch seconds); ``waiting_on`` is set for ``waiting_on_you``, ``reason`` (+ ``error``) for ``failed`` — ``unknown_outcome`` means the target may have acted: never resend it. */
+/** ``bots/delivery_status.py::list_sender_deliveries``. ``since`` is the receipt's last write (epoch seconds); ``waiting_on`` is set for ``waiting_on_you``, ``reason`` (+ ``error``) for ``failed`` — ``unknown_outcome`` means the target may have acted: never resend it. */
 export interface BotDeliveryRow {
   delivery_id: string
   target: string
@@ -2064,6 +2068,7 @@ export interface ClientCapabilitiesResult {
   declines_not_shown?: boolean
   canonical_clarify_batch?: boolean
   client_activity?: boolean
+  project_sessions_paging?: boolean
 }
 export interface ClientActivityParams {
   sessions: string[]
@@ -2556,9 +2561,9 @@ export interface SubagentSnapshot {
   accepting_steer?: boolean | null
   child_session_id?: string | null
 }
-/** Lifecycle of one delegated child (``tools/delegate_tool_child_run.py``); ``failed`` / ``error`` / ``timeout`` / ``interrupted`` / ``completed`` are terminal. */
+/** Lifecycle of one delegated child (``agent/subagents/child_run.py``); ``failed`` / ``error`` / ``timeout`` / ``interrupted`` / ``completed`` are terminal. */
 export type SubagentStatus = 'queued' | 'running' | 'completed' | 'failed' | 'error' | 'timeout' | 'interrupted'
-/** ``async_delegation.failed_delegations_for_session`` row: one failed task of an async delegation. */
+/** ``agent.subagents.background.failed_delegations_for_session`` row: one failed task of an async delegation. */
 export interface FailedDelegation {
   delegation_id: string
   task_index?: number
@@ -2575,6 +2580,14 @@ export interface SubagentRosterEntry {
   session_id: string
   subagents?: number
   background?: number
+  tasks?: SubagentRosterTask[]
+}
+/** One live top-level child on ``subagent.roster`` (sidebar hover/focus popover). */
+export interface SubagentRosterTask {
+  subagent_id: string
+  goal: string
+  status: SubagentStatus
+  started_at: number
 }
 export interface SubagentIdParams {
   session_id: string
@@ -2737,6 +2750,8 @@ export interface ProjectsTreeParams {
   profile?: string | null
   preview_limit?: number | null
   session_limit?: number | null
+  per_project_limit?: number | null
+  pinned_ids?: string[] | null
 }
 export interface ProjectsTreeResult {
   projects: ProjectTreeNode[]
@@ -2759,6 +2774,9 @@ export interface ProjectTreeNode {
   repos?: ProjectTreeRepo[]
   previewSessions?: ProjectTreeSession[]
   sessionIds?: string[]
+  hasMore?: boolean | null
+  nextCursor?: string | null
+  shelfSessions?: ProjectTreeSession[] | null
 }
 export interface ProjectTreeRepo {
   id: string
@@ -2776,6 +2794,7 @@ export interface ProjectTreeLane {
   isKanban?: boolean
   isGit?: boolean
   sessions?: ProjectTreeSession[]
+  sessionCount?: number | null
 }
 /** ``methods_projects._project_tree_row`` + ``project_tree.stamp_profile``: the minimal row the sidebar renders, stamped with the profile it belongs to. */
 export interface ProjectTreeSession {
@@ -2795,6 +2814,7 @@ export interface ProjectTreeSession {
   cwd?: string | null
   git_branch?: string | null
   git_repo_root?: string | null
+  project_id?: string | null
   parent_session_id?: string | null
   pinned?: boolean | null
   unread?: boolean | null
@@ -2813,6 +2833,9 @@ export interface ProjectsProjectSessionsParams {
   profile?: string | null
   project_id: string
   session_limit?: number | null
+  limit?: number | null
+  cursor?: string | null
+  pinned_ids?: string[] | null
 }
 export interface ProjectsProjectSessionsResult {
   project?: ProjectTreeNode | null
@@ -3110,7 +3133,7 @@ export interface ApprovalPendingParams {
 export interface ApprovalPendingResult {
   approvals: PendingApproval[]
 }
-/** One unresolved ``tools/approval.py`` gateway queue entry as ``server._approval_request_payload`` renders it (command redacted; ``choices`` precomputed). The key set is owned by the approval tool. */
+/** One unresolved ``approval/gate.py`` gateway queue entry as ``server._approval_request_payload`` renders it (command redacted; ``choices`` precomputed). The key set is owned by the approval tool. */
 export interface PendingApproval {
   request_id?: string | null
   command?: string | null
@@ -3242,7 +3265,7 @@ export interface WakeStatusResult {
   sample_rate: number
   frame_length: number
 }
-/** ``tools/wake_word.py::_describe_input_device`` — PortAudio diagnostics for the configured mic. */
+/** ``speech/wake_word/listener.py::_describe_input_device`` — PortAudio diagnostics for the configured mic. */
 export interface WakeInputDevice {
   selector?: number | string | null
   name?: string | null
@@ -3939,7 +3962,7 @@ export interface ProcessListParams {
 export interface ProcessListResult {
   processes?: ProcessEntry[]
 }
-/** ``tools/process_registry.py::list_sessions`` row plus the gateway's ``output_tail``. */
+/** ``terminal_backends/process_registry.py::list_sessions`` row plus the gateway's ``output_tail``. */
 export interface ProcessEntry {
   session_id: string
   command?: string
@@ -3967,7 +3990,7 @@ export interface ProcessKillParams {
   process_id: string
   profile?: string | null
 }
-/** ``tools/process_registry.py::kill_process`` snapshot; ``error`` rides on the failure statuses. */
+/** ``terminal_backends/process_registry.py::kill_process`` snapshot; ``error`` rides on the failure statuses. */
 export interface ProcessKillResult {
   status: ProcessKillStatus
   session_id?: string | null
@@ -4015,6 +4038,7 @@ export interface CommandsCatalogResult {
   warning?: string
   plugin_discovery_error?: string
   plugin_commands?: Record<string, string>
+  plugin_busy_commands?: string[]
   retired?: Record<string, string>
 }
 export interface CommandCatalogMeta {
@@ -4064,6 +4088,7 @@ export interface SlashExecParams {
   session_id: string
   command: string
   profile?: string | null
+  ask_owner?: string | null
 }
 /** Plain worker/plugin text in ``output`` (+ ``warning``), or — when the command was rerouted to ``command.dispatch`` — that method's directive fields with ``type`` set. */
 export interface SlashExecResult {
@@ -4476,13 +4501,14 @@ export interface McpServerSummary {
   tools?: unknown | null
   source: McpServerSource
   plugin?: string | null
+  description?: string | null
 }
 export type McpServerSource = 'config' | 'plugin'
 export interface McpServersStatusResult {
   servers: McpServerRuntimeRow[]
   checked_at: number
 }
-/** Safe projection of ``tools.mcp_tool_discovery.get_mcp_status`` rows. */
+/** Safe projection of ``tools.mcp.manager.get_mcp_status`` rows. */
 export interface McpServerRuntimeRow {
   name: string
   transport: string
@@ -4495,7 +4521,7 @@ export interface McpServerRuntimeRow {
   needs_auth?: boolean
 }
 export type McpRuntimeStatus = 'connected' | 'disabled' | 'connecting' | 'failed' | 'lazy' | 'configured'
-/** ``preset`` (catalog id) and/or ``config`` (url/command/args/env/headers/auth/tools); a ``bearer_token`` is written to the profile's .env, only the header template persists. */
+/** ``preset`` (a CLI preset name) and/or ``config`` (url/command/args/env/headers/auth/tools); a ``bearer_token`` is written to the profile's .env, only the header template persists. */
 export interface McpServersAddParams {
   profile?: string | null
   name: string
@@ -4520,9 +4546,10 @@ export interface McpServersSetApiKeyResult {
   env_var: string
   server: McpServerSummary
 }
-export interface McpServerNameParams {
+export interface McpServersTestParams {
   profile?: string | null
   name: string
+  refresh?: boolean
 }
 /** ``ok: false`` carries ``error``; ``prompts`` / ``resources`` are only counted on success. */
 export interface McpServersTestResult {
@@ -4537,6 +4564,18 @@ export interface McpServersTestResult {
 export interface McpProbeTool {
   name: string
   description: string
+  schema_chars?: number | null
+  annotations?: McpToolAnnotations | null
+}
+export interface McpToolAnnotations {
+  readOnlyHint?: boolean | null
+  destructiveHint?: boolean | null
+  idempotentHint?: boolean | null
+  openWorldHint?: boolean | null
+}
+export interface McpServerNameParams {
+  profile?: string | null
+  name: string
 }
 export interface McpServersRemoveResult {
   ok: boolean
@@ -4926,15 +4965,18 @@ export interface SessionMutateResult {
   revision?: number | null
   [key: string]: unknown
 }
-/** Exactly one of ``filters`` (``older_than_days``, ``source`` and ``PruneCriteria`` fields, as ``hermes sessions prune`` builds them) or ``never_active_days`` (``--never-active``). */
+/** Exactly one of ``filters`` (``older_than_days``, ``source`` and ``PruneCriteria`` fields, as ``hermes sessions prune`` builds them), ``never_active_days`` (``--never-active``), ``ids`` (the dashboard's bulk delete: hand-picked rows, compression chains whole) or ``empty`` (the dashboard's delete-empty sweep). */
 export interface SessionPruneParams {
   filters?: Record<string, unknown> | null
   never_active_days?: number | null
+  ids?: string[] | null
+  empty?: boolean | null
 }
 export interface SessionPruneResult {
   deleted: number
   routing_deleted?: number | null
   skipped?: number | null
+  skipped_ids?: string[] | null
 }
 export interface CommandObserveParams {
   session_id: string
@@ -5170,6 +5212,33 @@ export interface CronAdmissionParams {
 export interface CronCancelResult {
   ok: boolean
 }
+export interface InboxListParams {
+  profile?: string | null
+  limit?: number
+}
+export interface InboxListResult {
+  items: InboxItem[]
+  unread_count: number
+}
+/** A scheduled job's finished (or still running) run session filed into the profile's Inbox. */
+export interface InboxItem {
+  session_id: string
+  job_id: string
+  job_name: string
+  delivered_at: number
+  preview: string
+  unread: boolean
+  running: boolean
+}
+export interface InboxReadParams {
+  profile?: string | null
+  session_id: string
+  read?: boolean
+}
+export interface InboxReadResult {
+  session_id: string
+  unread: boolean
+}
 export interface KanbanRunParams {
   board: string
   task_id: string
@@ -5275,6 +5344,7 @@ export interface CanonicalCreateParams {
   source?: 'cli' | 'tui' | 'gui' | 'acp' | 'tool' | 'oneshot'
   cwd?: string | null
   row_cwd?: string | null
+  project_id?: string | null
   model?: string | null
   provider?: string | null
   base_url?: string | null
@@ -5334,6 +5404,9 @@ export interface CanonicalPendingAdmission {
   text: string
   controls?: ('steer' | 'replace')[] | null
   steering?: boolean | null
+  client?: CanonicalClientLabel | null
+  automation?: boolean | null
+  display_kind?: 'hidden' | null
 }
 export interface CanonicalPendingPrompt {
   kind: 'approval' | 'clarify'
@@ -5508,6 +5581,7 @@ export interface CanonicalSubmitParams {
   attachments?: CanonicalAttachment[] | null
   finite?: boolean
   unattended?: boolean
+  hermes_launched?: boolean
   surface?: string | null
   voice_context?: string | null
   interrupted?: boolean
@@ -5716,6 +5790,7 @@ export interface ClarifyRequestParams {
   session_id: string
   questions: ClarifyQuestion[]
   answers?: Record<string, string | null> | null
+  owner?: string | null
 }
 export interface ClarifyQuestion {
   qid: string
@@ -6013,9 +6088,46 @@ export interface SetupReadyPayload {
   finished_at: number
   [key: string]: unknown
 }
-/** Every ``_emit("error", …)`` site sets exactly ``message``. */
+/** Session-level error event (``tui_gateway/session_registry.py`` and pre-turn refusals). */
 export interface ErrorPayload {
   message: string
+  code?: string | null
+  error_surface?: ErrorSurface | null
+}
+/** ``agent/error_surface.py::_surface`` — advisory {layer, code, retryable} (+ identity, + auth hint, + ``resets_at`` epoch seconds when the provider named when its limit lifts, + ``usage_limit`` on a usage-window plan's limit, or ``org_id`` and an external ``billing_url`` on ``free_plan_limit``). */
+export interface ErrorSurface {
+  layer: string
+  code: string
+  retryable: boolean
+  provider?: string | null
+  model?: string | null
+  resets_at?: number | null
+  billing_url?: string | null
+  org_id?: string | null
+  usage_limit?: UsageLimit | null
+  [key: string]: unknown
+}
+/** ``agent/plan_limits.py::LimitHit`` — a usage-window plan's limit: what ran out, when it resets, and the one-click ways on (switch to a recommended model, use / add credits). */
+export interface UsageLimit {
+  gauge_id: string
+  scope: string
+  limit_name: string
+  resets_at_ms?: number | null
+  message: string
+  suggestions?: UsageLimitSuggestion[]
+  credits?: UsageLimitCredits | null
+  current_model?: string
+}
+/** ``agent/plan_limits.py::ModelSuggestion`` — a recommended model that still works past the limit. */
+export interface UsageLimitSuggestion {
+  model: string
+  label: string
+  note: string
+  provider?: string
+}
+/** ``agent/plan_limits.py::CreditsOption`` — ``use_credits`` (turn on Keep going), ``add_credits``, or ``add_credits_and_keep_going`` (both: Keep going is off and there is no balance). */
+export interface UsageLimitCredits {
+  action: string
 }
 /** ``tui_gateway/model_switch.py`` capability-refresh notice. */
 export interface NoticePayload {
@@ -6082,39 +6194,6 @@ export interface BillingBlock {
   is_nous: boolean
   message: string
   unverified?: boolean | null
-}
-/** ``agent/error_surface.py::_surface`` — advisory {layer, code, retryable} (+ identity, + auth hint, + ``resets_at`` epoch seconds when the provider named when its limit lifts, + ``usage_limit`` on a usage-window plan's limit). */
-export interface ErrorSurface {
-  layer: string
-  code: string
-  retryable: boolean
-  provider?: string | null
-  model?: string | null
-  resets_at?: number | null
-  usage_limit?: UsageLimit | null
-  [key: string]: unknown
-}
-/** ``agent/plan_limits.py::LimitHit`` — a usage-window plan's limit: what ran out, when it resets, and the one-click ways on (switch to a recommended model, use / add credits). */
-export interface UsageLimit {
-  gauge_id: string
-  scope: string
-  limit_name: string
-  resets_at_ms?: number | null
-  message: string
-  suggestions?: UsageLimitSuggestion[]
-  credits?: UsageLimitCredits | null
-  current_model?: string
-}
-/** ``agent/plan_limits.py::ModelSuggestion`` — a recommended model that still works past the limit. */
-export interface UsageLimitSuggestion {
-  model: string
-  label: string
-  note: string
-  provider?: string
-}
-/** ``agent/plan_limits.py::CreditsOption`` — ``use_credits`` (turn on Keep going), ``add_credits``, or ``add_credits_and_keep_going`` (both: Keep going is off and there is no balance). */
-export interface UsageLimitCredits {
-  action: string
 }
 /** Committed SQLite row addresses for the agent's current-turn suffix. Missing ids are unproven, never negative acknowledgements. ``complete`` permits retiring the whole local turn only when the original turn boundary, every row and final body are still accounted for; compaction, redirects and partial writes conservatively leave it false. Row ids are scoped to the owning profile's store, as in ``SessionMessage.row_id``. */
 export interface PersistedTurn {
@@ -6224,7 +6303,7 @@ export interface ToolOutputRiskPayload {
   findings: string[]
   redacted: boolean
 }
-/** ``agent.tool_progress_relay.tool_progress_payload`` — an MCP server's ``notifications/progress`` for a running call, throttled to one per 500 ms per call. */
+/** ``tools.context.tool_progress_payload`` — an MCP server's ``notifications/progress`` for a running call, throttled to one per 500 ms per call. */
 export interface ToolProgressPayload {
   tool_id: string
   name: string
@@ -6329,7 +6408,7 @@ export interface SubagentEventPayload {
   duration_seconds?: number | null
   tool_preview?: string | null
 }
-/** ``tools/delegate_tool_results.py::_extract_output_tail`` row. */
+/** ``agent/subagents/results.py::_extract_output_tail`` row. */
 export interface SubagentOutputTailEntry {
   tool: string
   preview: string
@@ -6436,8 +6515,33 @@ export interface PetHatchProgressPayload {
   total?: string | null
   [key: string]: unknown
 }
-/** ``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except pet.changed. */
+/** ``change_watcher._CHANGE_WATCHES`` payload fn — ``{}`` for every watch except pet/groups/sessions/projects. */
 export type ChangeSignalPayload = Record<string, unknown>
+/** ``change_watcher._sessions_changed_payload``: names affected profile(s), monotonic per-profile ``seq``, and changed/deleted ``session_id``s (or ``full_refresh: true`` when rows cannot be attributed individually). All fields are optional so legacy empty ``{}`` payloads remain valid in both directions. */
+export interface SessionsChangedPayload {
+  profiles?: string[] | null
+  changes?: ProfileSessionsChangePayload[] | null
+  full_refresh?: boolean | null
+  broadcast_id?: string | null
+  [key: string]: unknown
+}
+/** Per-profile delta inside a ``sessions.changed`` broadcast. */
+export interface ProfileSessionsChangePayload {
+  profile: string
+  seq: number
+  session_ids?: string[] | null
+  deleted_ids?: string[] | null
+  full_refresh?: boolean
+  tree_changed?: boolean
+}
+/** ``change_watcher._projects_changed_payload``: names affected profile(s) and monotonic per-profile ``seq`` when ``projects.db`` moves. Empty ``{}`` remains valid for older gateways. */
+export interface ProjectsChangedPayload {
+  profiles?: string[] | null
+  profile_seqs?: Record<string, number> | null
+  full_refresh?: boolean | null
+  broadcast_id?: string | null
+  [key: string]: unknown
+}
 /** ``change_watcher._groups_changed_payload``: the rooms whose log, tasks or live status moved; absent when something process-wide moved (every open room re-reads). ``broadcast_id`` names one broadcast: the same frame reaches a window once per open socket, and a copy needs no second read. */
 export interface GroupsChangedPayload {
   room_ids?: string[] | null
@@ -6652,9 +6756,9 @@ export interface RpcMethods {
   'llm.oneshot': { params: LlmOneshotParams; result: LlmOneshotResult }
   /** Facts about the machine running this backend and its OS account, for the desktop first run. */
   'machine.facts': { params: Params; result: MachineFactsResult }
-  /** Curated MCP presets with per-profile installed/enabled state and the env keys each needs. */
+  /** Deprecated: always ``{servers: []}`` (the bundled MCP catalog is gone); removed next release. */
   'mcp.catalog': { params: ProfileParams; result: McpCatalogResult }
-  /** Add a server to the profile's config from a catalog preset and/or an explicit config. */
+  /** Add a server to the profile's config from a CLI preset and/or an explicit config. */
   'mcp.servers.add': { params: McpServersAddParams; result: McpServersAddResult }
   /** Configured MCP servers for the (scoped) profile, secrets redacted to env-key names. */
   'mcp.servers.list': { params: ProfileParams; result: McpServersListResult }
@@ -6672,8 +6776,8 @@ export interface RpcMethods {
   'mcp.servers.set_api_key': { params: McpServersSetApiKeyParams; result: McpServersSetApiKeyResult }
   /** Cached runtime state per configured server; never connects, probes, or starts auth. */
   'mcp.servers.status': { params: ProfileParams; result: McpServersStatusResult }
-  /** Connect, list tools, disconnect — an OAuth server with no token on disk is reported as not ok. */
-  'mcp.servers.test': { params: McpServerNameParams; result: McpServersTestResult }
+  /** Return live server tools when connected (unless refresh=true), else probe; OAuth without token is not ok. */
+  'mcp.servers.test': { params: McpServersTestParams; result: McpServersTestResult }
   /** Set/clear one author's emoji reaction on a message; returns the row's full reaction list. */
   'message.react': { params: MessageReactParams; result: MessageReactResult }
   /** Remove every credential (env keys and OAuth state) for a provider. */
@@ -7288,6 +7392,10 @@ export interface CanonicalRpcMethods {
   'groups.peer.revoke': { params: CanonicalGroupsPeerRevokeParams; result: GroupsPeerRevokeResult }
   'groups.retry': { params: CanonicalRoomAttemptParams; result: GroupsRetryResult }
   'image.attach_bytes': { params: ImageAttachBytesParams; result: CanonicalAttachedImageResult }
+  /** The owning profile's Inbox: cron run sessions filed by deliver=inbox, newest first. */
+  'inbox.list': { params: InboxListParams; result: InboxListResult }
+  /** Mark one Inbox item read (or unread): the session's shared last_read_at watermark. */
+  'inbox.read': { params: InboxReadParams; result: InboxReadResult }
   /** Native-owner only: admit the dispatcher's current claim on a kanban task. */
   'kanban.run': { params: KanbanRunParams; result: KanbanRunResult }
   'profiles.list': { params: CanonicalProfilesParams; result: CanonicalProfilesResult }
@@ -7322,7 +7430,7 @@ export interface CanonicalRpcMethods {
   'session.list': { params: CanonicalListParams; result: CanonicalListResult }
   /** Revision-fenced, retry-idempotent session edit (rename, archive, sidebar, branch, delete, rewind, reset, model, reasoning, workspace, edit_policy, compress, import). */
   'session.mutate': { params: SessionMutateParams; result: SessionMutateResult }
-  /** Local operator only: the owner deletes the ended sessions `hermes sessions prune` selected, skipping busy sessions and retained reset owners. */
+  /** Local operator only: the owner deletes the ended sessions `hermes sessions prune` selected, skipping busy sessions and retained reset owners; or the dashboard's bulk delete of named sessions, or its sweep of empty ones. */
   'session.prune': { params: SessionPruneParams; result: SessionPruneResult }
   'session.redirect': { params: CanonicalCorrectionParams; result: CanonicalCorrectionResult }
   'session.resume': { params: CanonicalResumeParams; result: CanonicalSnapshot }
@@ -7366,6 +7474,8 @@ export const CANONICAL_RPC_METHODS = [
   'groups.peer.revoke',
   'groups.retry',
   'image.attach_bytes',
+  'inbox.list',
+  'inbox.read',
   'kanban.run',
   'profiles.list',
   'prompt.cancel',
@@ -7548,8 +7658,8 @@ export interface BackendGatewayEventMap {
   'preview.restart.complete': SideAgentCompletePayload
   /** Progress line from the preview-restart agent. */
   'preview.restart.progress': PreviewRestartProgressPayload
-  /** projects.db moved; refetch the project list + tree. */
-  'projects.changed': ChangeSignalPayload
+  /** projects.db moved; names affected profile(s) (empty {} = legacy full refresh). */
+  'projects.changed': ProjectsChangedPayload
   /** Affection reaction detected in the user's message (hearts etc.). */
   reaction: ReactionPayload
   /** A completed reasoning block (non-streaming providers). */
@@ -7572,8 +7682,8 @@ export interface BackendGatewayEventMap {
   'session.title': SessionTitlePayload
   /** Mid-turn usage tick; message.complete carries the authoritative final usage. */
   'session.usage': SessionUsagePayload
-  /** state.db moved; refetch the session list. */
-  'sessions.changed': ChangeSignalPayload
+  /** state.db moved; names affected profile(s) and changed chat ids (empty {} = legacy full refresh). */
+  'sessions.changed': SessionsChangedPayload
   /** The free-tier bootstrap finished (broadcast); the desktop's setup gate reads the record. */
   'setup.ready': SetupReadyPayload
   /** A skill root moved (installed/removed elsewhere); refetch commands.catalog from the gateway. */

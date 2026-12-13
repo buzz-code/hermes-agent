@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router'
 
 import { useSimplifiedAgents } from '@/app/chat/sidebar/use-simplified-agents'
 import { useChatOwner } from '@/app/chat/use-chat-owner'
-import { $workspaceIsPage, navigateToWorkspacePage, SETTINGS_ROUTE } from '@/app/routes'
+import { navigateToWorkspacePage, SETTINGS_ROUTE } from '@/app/routes'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
+import { defaultAgentDisplayName } from '@/store/profile'
 import { $selectedStoredSessionId } from '@/store/session'
-import { usePortalShell } from '@/store/shell-variant'
 
 /** The agent a conversation pane belongs to, and the way to its settings. An unresolved existing
  *  session never offers the ambient agent's settings: `open` is null until its owner is known. */
@@ -38,15 +38,21 @@ export function useConversationAgent(paneId: string) {
           navigateToWorkspacePage(navigate, `${SETTINGS_ROUTE}?${params}`)
         }
 
-  return { chat, label: agent ? `${agent.gateway} // ${agent.label}` : ownerProfile, open, sessionId }
+  const fallbackLabel = ownerProfile ? defaultAgentDisplayName(ownerProfile) : ownerProfile
+
+  return {
+    chat,
+    label: agent ? `${agent.gateway} // ${agent.label}` : fallbackLabel,
+    open,
+    sessionId
+  }
 }
 
 /** A conversation's Agent settings as a 30px chrome button whose tooltip names it: the band's
  *  sliders at its trailing end for the main chat (settings-2 16292:15304), and the same button in an
  *  extra tile's own header. */
-export function PortalAgentSettingsButton({ paneId }: { paneId: string }) {
+export function PortalAgentSettingsAction({ open }: { open: (() => void) | null }) {
   const { t } = useI18n()
-  const { open } = useConversationAgent(paneId)
 
   return (
     <Tip label={t.simplifiedAgents.settings} placement="toolbar">
@@ -67,10 +73,13 @@ export function PortalAgentSettingsButton({ paneId }: { paneId: string }) {
   )
 }
 
-/** The band's Agent settings: the main chat's, wherever a conversation holds the stage. */
-export function PortalBandAgentSettings() {
-  const portal = usePortalShell()
-  const page = useStore($workspaceIsPage)
+export function PortalAgentSettingsButton({ paneId }: { paneId: string }) {
+  const { open } = useConversationAgent(paneId)
 
-  return portal && !page ? <PortalAgentSettingsButton paneId="workspace" /> : null
+  return <PortalAgentSettingsAction open={open} />
+}
+/** The redesign has no top window band (LB-02): Agent settings now lives in the chat bar inside
+ *  PortalConversationHeader. Kept as a no-op mount point for TitlebarControls. */
+export function PortalBandAgentSettings() {
+  return null
 }

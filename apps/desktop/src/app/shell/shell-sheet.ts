@@ -3,9 +3,11 @@ import { atom, computed } from 'nanostores'
 import { $widthClass } from '@/app/redesign/breakpoints'
 import { togglePaneReveal } from '@/components/pane-shell'
 import { $narrowOverlayPaneIds } from '@/components/pane-shell/narrow-overlay-state'
-import { CHAT_SIDEBAR_PANE_ID } from '@/store/layout'
 import { $portalShell } from '@/store/shell-variant'
 
+// Keep this sheet module independent of `@/store/layout` (which pulls profile/session stores)
+// because shared primitives like PageStickyBar and OverlayView read it.
+const CHAT_SIDEBAR_PANE_ID = 'sessions'
 /** A sheet the redesign's band opens below wide (DESIGN.md › Responsive): a page's sidebar panel
  *  ('page': Agents, Schedules, Settings, an agent's settings menu) or, on compact, the rail alone
  *  ('nav': a page with no panel still needs its destinations). The chat sidebar and the developer
@@ -60,9 +62,13 @@ export function closeOpenSheet(): void {
   }
 }
 
-// Crossing to wide docks the panel again; a shell flip leaves no redesign sheet behind.
+// Crossing to wide docks the panel again, leaving compact docks the rail the 'nav' sheet lifted (a
+// phone rotated to landscape), and a shell flip leaves no redesign sheet behind.
 const dropWhenDocked = () => {
-  if (!$portalShell.get() || $widthClass.get() === 'wide') {
+  const width = $widthClass.get()
+  const railDocked = width !== 'compact' && $shellSheet.get() === 'nav'
+
+  if (!$portalShell.get() || width === 'wide' || railDocked) {
     $shellSheet.set(null)
   }
 }

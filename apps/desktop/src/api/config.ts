@@ -15,7 +15,7 @@ import type {
   StatusResponse
 } from '@/types/hermes'
 
-import { capabilityScoped, hermesApi, type ProfileScope, profileScoped, STARTUP_REQUEST_TIMEOUT_MS } from './client'
+import { capabilityScoped, hermesApi, type ProfileScope, STARTUP_REQUEST_TIMEOUT_MS } from './client'
 
 type ConfigReadOrigin = { connectionId?: string; priority?: 'foreground'; profile?: string }
 
@@ -85,9 +85,9 @@ export function resolveConfigWriteScope(
   return capabilityScoped(requestScope)
 }
 
-export function getStatus(profile?: string): Promise<StatusResponse> {
+export function getStatus(profile?: ProfileScope): Promise<StatusResponse> {
   return hermesApi<StatusResponse>({
-    ...profileScoped(profile),
+    ...capabilityScoped(profile),
     path: '/api/status'
   })
 }
@@ -323,13 +323,35 @@ export function listOAuthProviders(profile?: ProfileScope): Promise<OAuthProvide
   })
 }
 
+export interface DisconnectOAuthResult {
+  connections_url?: null | string
+  mode?: string
+  ok: boolean
+  provider: string
+  revoke_error?: null | string
+  revoked?: boolean
+}
+
 export function disconnectOAuthProvider(
   providerId: string,
-  profile?: ProfileScope
-): Promise<{ ok: boolean; provider: string }> {
-  return hermesApi<{ ok: boolean; provider: string }>({
+  profile?: ProfileScope,
+  options?: { mode?: 'disconnect' | 'sign_out'; sub?: string }
+): Promise<DisconnectOAuthResult> {
+  const params = new URLSearchParams()
+
+  if (options?.mode) {
+    params.set('mode', options.mode)
+  }
+
+  if (options?.sub) {
+    params.set('sub', options.sub)
+  }
+
+  const query = params.toString()
+
+  return hermesApi<DisconnectOAuthResult>({
     ...capabilityScoped(profile),
-    path: `/api/providers/oauth/${encodeURIComponent(providerId)}`,
+    path: `/api/providers/oauth/${encodeURIComponent(providerId)}${query ? `?${query}` : ''}`,
     method: 'DELETE'
   })
 }

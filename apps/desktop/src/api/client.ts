@@ -1,4 +1,5 @@
 import {
+  BROWSER_NATIVE_DIAL,
   type CanonicalClientIdentity,
   type ConnectionState,
   type GatewayEvent,
@@ -57,7 +58,13 @@ const CANONICAL_PROMPT_EVENTS: Record<string, 'approval' | 'clarify'> = {
   'approval.request': 'approval',
   'clarify.request': 'clarify'
 }
+// Socket states in which a prompt's answer cannot leave this window (dropped, failed, redialing).
+const SOCKET_DOWN: ReadonlySet<ConnectionState> = new Set(['closed', 'connecting', 'error'])
 
+// Methods the owner admits only on a socket subscribed to the session (it refuses the rest with
+// permission_denied): resume the session on THIS socket first. The attach verbs, /btw, /bg and
+// preview.restart gate on the same subscription as prompt.submit (gateway/session_ancillary.py,
+// session_images.py, session_tui_side.py).
 const ATTACH_REQUIRED = new Set([
   'prompt.submit',
   'approval.respond',
@@ -68,7 +75,12 @@ const ATTACH_REQUIRED = new Set([
   'prompt.cancel',
   'session.rewind',
   'prompt.steer_queued',
-  'prompt.replace_queued'
+  'prompt.replace_queued',
+  'file.attach',
+  'image.attach_bytes',
+  'prompt.btw',
+  'prompt.background',
+  'preview.restart'
 ])
 
 // A branch is a CAS mutation on the PARENT: an un-attached parent (right-click on a sidebar row
@@ -76,15 +88,18 @@ const ATTACH_REQUIRED = new Set([
 // (`session_key`) is the same CAS mutation on a sidebar row.
 const PARENT_ATTACH_REQUIRED = new Set(['session.branch_stored', 'session.branch_whole', 'session.workspace.move'])
 
-// Canonical-only identity keys. The legacy `hermes serve` contract refuses an unknown key as
-// version skew (4000), so they are stripped on a non-canonical dial. `prompt.submit` keeps its
-// `submission_id` on purpose: the submit path retries identityless on that exact refusal and
-// records the send as legacy-attempted, which a silent strip here would hide. A message-level
-// `session.branch` keeps its legacy `count` prefix; only the canonical row boundary is dropped.
+// Canonical-only keys. The legacy `hermes serve` contract refuses an unknown key as version skew
+// (4000), so they are stripped on a non-canonical dial. `prompt.submit` keeps its `submission_id`
+// on purpose: the submit path retries identityless on that exact refusal and records the send as
+// legacy-attempted, which a silent strip here would hide. `attachments` is stripped on legacy
+// `prompt.submit`: legacy `image.attach_bytes` queues images onto the session directly, while
+// legacy `PromptSubmitParams` rejects `attachments` with 4000. A message-level `session.branch`
+// keeps its legacy `count` prefix; only the canonical row boundary is dropped.
 const LEGACY_STRIP: Record<string, string[]> = {
   'session.create': ['request_id'],
   'session.branch_stored': ['request_id'],
-  'session.branch': ['through_message_id']
+  'session.branch': ['through_message_id'],
+  'prompt.submit': ['attachments']
 }
 
 function legacyParams(method: string, params: Record<string, unknown>): Record<string, unknown> {
@@ -109,6 +124,7 @@ export type GatewaySessionWire = 'canonical' | 'legacy'
 
 export class HermesGateway extends JsonRpcGatewayClient {
   private canonical = false
+  private desktopLocal = false
   private nativeDial = false
   private readonly readiness = new DialReadiness(() => super.connectionState === 'open')
   private readonly protocol = new CanonicalDesktopProtocol()
@@ -165,11 +181,16 @@ export class HermesGateway extends JsonRpcGatewayClient {
       method: kind,
       params,
       replayed,
+      // False when the socket that raised the prompt is gone (nothing sent): the card stays up, and
+      // `answerApproval` / the reconnect snapshot take it from there.
       respond: result => {
-        if (settled || generation !== this.connectionGeneration) {
-          return
+        if (settled) {
+          return true
         }
 
+        if (generation !== this.connectionGeneration || SOCKET_DOWN.has(super.connectionState)) {
+          return false
+        }
         settled = true
 
         // A clarify reply without an answer (skip, Stop, cancel) is the empty answer the
@@ -182,12 +203,14 @@ export class HermesGateway extends JsonRpcGatewayClient {
         void this.request(`${kind}.respond`, { session_id: sid, profile, request_id: id, ...answer }).catch(() =>
           this.recoverCanonicalPrompt(id, sid, profile, generation)
         )
+
+        return true
       },
       // A card this window declined (a stopped session) is not delivered: the next authoritative
       // snapshot that still lists the prompt shows it again. Only answered prompts stay deduplicated.
       fail: () => {
         if (settled) {
-          return
+          return true
         }
 
         settled = true
@@ -195,6 +218,8 @@ export class HermesGateway extends JsonRpcGatewayClient {
         if (generation === this.connectionGeneration) {
           this.deliveredPrompts.delete(id)
         }
+
+        return true
       }
     }
 
@@ -239,6 +264,7 @@ export class HermesGateway extends JsonRpcGatewayClient {
     this.reconciledEpochs.clear()
     this.parkedFrames.clear()
     this.attached.clear()
+    this.resumedAs.clear()
     super.close()
   }
 
@@ -393,7 +419,7 @@ export class HermesGateway extends JsonRpcGatewayClient {
   }
 
   protected override isDesktopLocal(): boolean {
-    return this.nativeDial
+    return this.desktopLocal
   }
 
   protected override clientIdentity(): Promise<CanonicalClientIdentity> {
@@ -428,9 +454,13 @@ export class HermesGateway extends JsonRpcGatewayClient {
     }
 
     const generation = ++this.connectionGeneration
-    this.nativeDial = new URL(wsUrl).searchParams.has('native_dial')
+    const dial = new URL(wsUrl).searchParams.get('native_dial')
+    this.nativeDial = dial !== null
+    // Browser-hosted dials use native_dial=browser for canonical readiness, not local-Desktop authority.
+    this.desktopLocal = Boolean(dial) && dial !== BROWSER_NATIVE_DIAL
     this.canonical = this.nativeDial
     this.attached.clear()
+    this.resumedAs.clear()
     this.deliveredPrompts.clear()
     this.sessionProfiles.clear()
     this.profileAliases.clear()
@@ -461,6 +491,9 @@ export class HermesGateway extends JsonRpcGatewayClient {
   // transport: when routing moves a session to another socket (a profile split,
   // a redial) the new socket must resume before it may submit or respond.
   private attached = new Set<string>()
+  // A resume of a stored transcript segment attaches its logical owner under another id; requests
+  // naming the segment go to that owner (the id the subscription is keyed by).
+  private resumedAs = new Map<string, string>()
 
   private routeCanonicalParams(method: string, params: Record<string, unknown>): Record<string, unknown> {
     if (method === 'session.events.since' && params.profile === undefined && typeof params.replay_epoch === 'string') {
@@ -535,7 +568,7 @@ export class HermesGateway extends JsonRpcGatewayClient {
 
     params = this.routeCanonicalParams(method, params)
 
-    await this.attachForRequest(method, params, deadline, signal)
+    params = await this.attachForRequest(method, params, deadline, signal)
     this.requireConnectionGeneration(generation)
     // The attach may have identified the named launch profile behind an
     // implicit route. Its revision and generation are cached under that owner.
@@ -598,6 +631,10 @@ export class HermesGateway extends JsonRpcGatewayClient {
 
       this.requireConnectionGeneration(generation)
 
+      if (method === 'session.resume') {
+        this.rememberResumedOwner(params, settled as { session_id?: unknown })
+      }
+
       if (method === 'session.resume' || method === 'session.create' || method === 'session.activate') {
         this.adoptAttachedSnapshot(
           settled as { session_id?: string; prompts?: Array<Record<string, unknown>> },
@@ -658,14 +695,30 @@ export class HermesGateway extends JsonRpcGatewayClient {
     }
   }
 
+  private rememberResumedOwner(params: Record<string, unknown>, settled: { session_id?: unknown }): void {
+    const requested = params.session_id
+    const owner = settled.session_id
+
+    if (typeof requested === 'string' && typeof owner === 'string' && owner && owner !== requested) {
+      this.resumedAs.set(canonicalSessionKey(requested, params.profile), owner)
+    }
+  }
+
+  private isAttached(sessionId: string, profile: unknown): boolean {
+    const key = canonicalSessionKey(sessionId, profile)
+
+    return this.attached.has(key) || this.resumedAs.has(key)
+  }
+
   // Resume the session (and, for branch-like methods, its parent) on THIS socket before a
-  // method that needs an authority subscription here.
+  // method that needs an authority subscription here. Returns the params to send: a session
+  // named by a transcript segment is addressed by the owner id its resume returned.
   private async attachForRequest(
     method: string,
     params: Record<string, unknown>,
     deadline: number,
     signal?: AbortSignal
-  ): Promise<void> {
+  ): Promise<Record<string, unknown>> {
     const sid = typeof params.session_id === 'string' ? params.session_id : null
 
     const resume = (sessionId: string) =>
@@ -681,7 +734,7 @@ export class HermesGateway extends JsonRpcGatewayClient {
         signal
       )
 
-    if (sid && ATTACH_REQUIRED.has(method) && !this.attached.has(canonicalSessionKey(sid, params.profile))) {
+    if (sid && ATTACH_REQUIRED.has(method) && !this.isAttached(sid, params.profile)) {
       await resume(sid)
     }
 
@@ -689,9 +742,14 @@ export class HermesGateway extends JsonRpcGatewayClient {
       ? (params.parent_session_id ?? params.session_id ?? params.session_key)
       : null
 
-    if (typeof parent === 'string' && parent && !this.attached.has(canonicalSessionKey(parent, params.profile))) {
+    if (typeof parent === 'string' && parent && !this.isAttached(parent, params.profile)) {
       await resume(parent)
     }
+
+    const owner =
+      sid && ATTACH_REQUIRED.has(method) ? this.resumedAs.get(canonicalSessionKey(sid, params.profile)) : undefined
+
+    return owner ? { ...params, session_id: owner } : params
   }
 
   private adoptAttachedSnapshot(

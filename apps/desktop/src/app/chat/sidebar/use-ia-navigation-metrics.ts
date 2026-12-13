@@ -15,6 +15,12 @@ export function iaArea(view: AppView): Area {
     return 'plugin'
   }
 
+  // Connections and Capabilities are two rail destinations but one measured area: the split must
+  // not widen the schema, and both halves answer the same "capability setup" question.
+  if (view === 'connections') {
+    return 'capabilities'
+  }
+
   return IA_AREAS.includes(view as Area) ? (view as Area) : 'other'
 }
 
@@ -25,12 +31,12 @@ export function useIaNavigationMetrics(view: AppView): void {
   const area = iaArea(view)
   const last = useRef<{ area: Area; from?: Area; at: number } | null>(null)
   // Visit/query history, not a mirror of current reactive state.
-  // eslint-disable-next-line no-restricted-syntax
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref
   useEffect(() => {
     last.current = null
   }, [gate, scope.connectionId, scope.profile])
   // Visit/query history, not a mirror of current reactive state.
-  // eslint-disable-next-line no-restricted-syntax
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref
   useEffect(() => {
     if (gate !== 'on') {
       return

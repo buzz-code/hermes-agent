@@ -121,7 +121,7 @@ function ProfileManager({ onClose }: ProfilesViewProps) {
   )
 
   return (
-    <Panel closeLabel={p.close} onClose={onClose}>
+    <Panel closeLabel={p.close} hideClose onClose={onClose}>
       {!profiles ? (
         <PageLoader label={p.loading} />
       ) : profiles.length === 0 ? (
@@ -296,7 +296,7 @@ function SoulEditor({ profileName }: { profileName: string }) {
   const [error, setError] = useState<null | string>(null)
   const requestRef = useRef<string>(profileName)
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     requestRef.current = profileName
     setLoading(true)

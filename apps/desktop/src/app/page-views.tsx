@@ -8,9 +8,11 @@ import { $portalShell } from '@/store/shell-variant'
 export const AgentsView = lazyView(async () => (await import('./agents')).AgentsView)
 export const ArtifactsView = lazyView(async () => (await import('./artifacts')).ArtifactsView)
 export const CapabilitiesView = lazyView(async () => (await import('./capabilities')).CapabilitiesView)
+export const ConnectionsView = lazyView(async () => (await import('./capabilities')).ConnectionsView)
 export const CommandCenterView = lazyView(async () => (await import('./command-center')).CommandCenterView)
 export const CronView = lazyView(async () => (await import('./cron')).CronView)
 export const DesignSystemView = lazyView(async () => (await import('./redesign/design-system')).DesignSystemView)
+export const InboxView = lazyView(async () => (await import('./inbox')).InboxView)
 export const MessagingView = lazyView(async () => (await import('./messaging')).MessagingView)
 export const ProfilesView = lazyView(async () => (await import('./profiles')).ProfilesView)
 export const SettingsView = lazyView(async () => (await import('./agent-settings/entry')).SettingsView)
@@ -27,7 +29,11 @@ const RAIL_PAGE_PRELOADS: Record<string, (() => Promise<unknown>)[]> = {
     // The landing agent's Overview reads too, so its page paints with data, not placeholders.
     async () => (await import('./agent-settings/overview-queries')).prefetchLandingAgentOverview()
   ],
-  // Capabilities and Library read lists before they can lay out; warm those too.
+  // Connections and Capabilities read lists before they can lay out; warm those too.
+  connections: [
+    ConnectionsView.preload,
+    async () => (await import('./capabilities/prefetch')).prefetchCapabilitiesInventory()
+  ],
   capabilities: [
     CapabilitiesView.preload,
     async () => (await import('./capabilities/prefetch')).prefetchCapabilitiesInventory()

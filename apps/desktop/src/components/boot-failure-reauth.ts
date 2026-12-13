@@ -2,6 +2,8 @@ import type { DesktopAuthProvider, DesktopConnectionConfig } from '@/global'
 import { deriveRemoteAuthProviderShape } from '@/lib/desktop-remote-auth'
 import { shellCopy } from '@/lib/shell-copy'
 
+import { isSshGatewayAttachErrorKind } from '../../../shared/src/ssh-gateway-attach-errors'
+
 // Pure helpers for the boot-failure overlay's remote-reauth branch. Kept out
 // of the .tsx so they can be unit-tested without a React/jsdom render (the
 // jsx-dev-runtime resolution in this repo's vitest setup is flaky for
@@ -76,11 +78,6 @@ export function shouldApplyPostBootProgressError(error: string | null | undefine
   return isRemoteReauthError(error)
 }
 
-// A remote, gated (oauth-bucket) gateway is a remote-reauth boot failure when the
-// session isn't connected OR the boot error is auth-shaped (connected-but-expired
-// — see isRemoteReauthError). Only re-establishing the remote session fixes it;
-// the local Retry/Repair buttons can't. 'cloud' counts as remote (it resolves to
-// a remote oauth backend), so a lapsed cloud session is the same failure.
 export function sshFailureMessage(
   config: DesktopConnectionConfig | null | undefined,
   error: string | null | undefined,
@@ -134,6 +131,36 @@ export function sshFailureMessage(
   return copy.sshErrUnknown || raw
 }
 
+/**
+ * The startup screen's headline for an SSH connection's boot failure. `errorKind` is the kind main
+ * reported with the error: an SSH gateway attach failure is the gateway's own reason (and the way
+ * out), shown as is, never an SSH key or reachability gloss.
+ */
+export function sshBootFailureHeadline(
+  config: DesktopConnectionConfig | null | undefined,
+  error: string | null | undefined,
+  copy: Parameters<typeof sshFailureMessage>[2],
+  errorKind?: null | string
+): string {
+  return isSshGatewayAttachErrorKind(errorKind) ? String(error || '') : sshFailureMessage(config, error, copy)
+}
+
+// True when the boot error is the app's own timeout or unreachable-gateway
+// report (the renderer's "Timed out minting…" deadlines, the ticket mint's
+// "Could not reach the remote Hermes gateway…"). Signing in again fixes none
+// of these, so they keep the remote Retry path.
+function isRemoteTransportFailure(error: string | null | undefined): boolean {
+  const text = String(error || '').toLowerCase()
+
+  return text.includes('timed out') || text.includes('timeout') || text.includes('could not reach')
+}
+
+// A remote, gated (oauth-bucket) gateway is a remote-reauth boot failure when the
+// boot error is auth-shaped (connected-but-expired, see isRemoteReauthError), or
+// when the session isn't connected and the failure is not a timeout/transport
+// fault. Only re-establishing the remote session fixes it; the local
+// Retry/Repair buttons can't. 'cloud' counts as remote (it resolves to a remote
+// oauth backend), so a lapsed cloud session is the same failure.
 export function isRemoteReauthFailure(
   config: DesktopConnectionConfig | null | undefined,
   error?: string | null
@@ -141,7 +168,7 @@ export function isRemoteReauthFailure(
   return (
     isRemoteConfig(config) &&
     config!.remoteAuthMode === 'oauth' &&
-    (!config!.remoteOauthConnected || isRemoteReauthError(error))
+    (isRemoteReauthError(error) || (!config!.remoteOauthConnected && !isRemoteTransportFailure(error)))
   )
 }
 

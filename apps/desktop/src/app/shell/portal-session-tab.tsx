@@ -2,7 +2,6 @@ import { useStore } from '@nanostores/react'
 import { atom, computed, onMount } from 'nanostores'
 import type { ReactNode } from 'react'
 
-import { bandPillReplacesStrip } from '@/app/redesign/portal-conversation-header'
 import { findGroupOfPane } from '@/components/pane-shell/tree/model'
 import {
   $hiddenTreePanes,
@@ -31,6 +30,13 @@ interface WorkspaceTabChrome {
 
 /** The pane registrations, as a store: which tabs a zone shows depends on them. */
 const $paneRegistrations = atom(registry.getArea('panes'))
+
+/** The band's title pill stands in for a zone's strip only while that zone holds the lone main chat:
+ *  one tab needs no switcher, and the pill already carries its title. Once a second tab opens, the
+ *  zone's own strip lists them all. */
+export function bandPillReplacesStrip(shown: readonly string[]): boolean {
+  return shown.length === 1 && shown[0] === 'workspace'
+}
 
 onMount($paneRegistrations, () => {
   $paneRegistrations.set(registry.getArea('panes'))
@@ -82,7 +88,7 @@ export function PortalSessionTab() {
   const label = t.zones.newSessionTab
 
   return (
-    <div className="portal-session-tab" data-slot="portal-session-tab">
+    <div className="portal-session-tab" data-slot="portal-session-tab" data-window-drag="">
       {/* The widest thing mid-band and not interactive, so it drags the window like the band
           around it (its cluster is no-drag for the "+"). No tooltip: a drag region gets no hover. */}
       <span className="portal-session-tab-title [-webkit-app-region:drag]">{title}</span>

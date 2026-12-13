@@ -10,8 +10,8 @@
 
 import { useStore } from '@nanostores/react'
 import { useQueryClient } from '@tanstack/react-query'
-import { type CSSProperties, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { type ComponentProps, type CSSProperties, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 
 import { formatRefValue } from '@/components/assistant-ui/directive-text'
 import { StartupOverlay } from '@/components/boot-failure-overlay'
@@ -20,8 +20,6 @@ import { ExternalOpenFailedDialog } from '@/components/external-open-failed-dial
 import { FindBar } from '@/components/find-bar'
 import { GatewayConnectingOverlay } from '@/components/gateway-connecting-overlay'
 import { NotificationStack } from '@/components/notifications'
-import { leaveIntro } from '@/components/onboarding/first-run/intro'
-import { firstRunIntro } from '@/components/onboarding/first-run/kickoff'
 import { $newSessionTabAction, registerPaneCloser } from '@/components/pane-shell/tree/store'
 import { setWorkspaceScope } from '@/components/pane-shell/workspace-scope'
 import { FloatingPet } from '@/components/pet/floating-pet'
@@ -30,27 +28,22 @@ import { SendDiagnosticsHost } from '@/components/send-diagnostics-dialog'
 import { TipHost } from '@/components/tips'
 import { UpdateHoldOverlay } from '@/components/update-hold-overlay'
 import { emitGatewayEvent } from '@/contrib/events'
+import { getLatestSessionMessages } from '@/hermes'
 import { translateNow } from '@/i18n'
 import { type ChatMessage, chatMessageText } from '@/lib/chat-messages'
 import { isMessagingSource } from '@/lib/session-source'
 import { activateWakeIndicator } from '@/lib/wake-indicator'
 import { playWakeSound } from '@/lib/wake-sound'
+import { clearAgentPluginRestartsForConnectionSwitch } from '@/store/agent-plugin-restart'
 import { $billingSettingsRequest } from '@/store/billing-block'
 import { $desktopBoot } from '@/store/boot'
 import { requestVoiceConversationStart } from '@/store/composer'
 import { $activeConnectionId } from '@/store/connections'
 import { $cronReviewRequest, setCronFocusJobId } from '@/store/cron'
 import { reconnectGateway } from '@/store/gateway-reconnect'
-import { $interfaceMode, shownInMode } from '@/store/interface-mode'
+import { $interfaceMode, $showsAdvancedChrome, shownInMode } from '@/store/interface-mode'
 import { $pinnedSessionIds, pinSession, restoreWorktree, unpinSession } from '@/store/layout'
 import { notifyError } from '@/store/notifications'
-import { markOnboardingDecided } from '@/store/onboarding-presence'
-import {
-  $onboardingChatOpener,
-  decideOnboarding,
-  type OnboardingRequest,
-  type OnboardingResume
-} from '@/store/onboarding-run'
 import { $portalStatusBarOpen } from '@/store/portal-status-bar'
 import { $previewTarget } from '@/store/preview'
 import {
@@ -88,12 +81,12 @@ import {
   setBusy,
   setMessages
 } from '@/store/session'
-import { decideOnboarding as decideSetupGuide } from '@/store/setup-guide'
+import { $sessionTiles, sessionOwnerOpenable } from '@/store/session-states'
 import { reportPendingUpdateRun } from '@/store/shared-metrics'
-import { $setupGuideOnboarding } from '@/store/shell-policy'
+import { usePortalShell } from '@/store/shell-variant'
 import { $archivedSessions } from '@/store/sidebar-archive'
 import { armWakeWord, stopClientCapture } from '@/store/wake-word'
-import { isAuxiliaryWindow, isBrowserWindow, isHudWindow, isMainWindow } from '@/store/windows'
+import { isAuxiliaryWindow, isBrowserWindow, isHudWindow } from '@/store/windows'
 import { useSkinCommand } from '@/themes/use-skin-command'
 import type { SessionInfo } from '@/types/hermes'
 
@@ -128,7 +121,6 @@ import {
 import { PetGenerateOverlay } from '../pet-generate/pet-generate-overlay'
 import { PortalFreeTierSignIn } from '../redesign/portal-free-tier-sign-in'
 import { PortalStatusBar } from '../redesign/portal-status-bar'
-import { PortalStatusMenu } from '../redesign/portal-status-menu'
 import { FileActionDialogs } from '../right-sidebar/file-actions'
 import { RemoteFolderPicker } from '../right-sidebar/files/remote-picker'
 import { resetProjectTreeState } from '../right-sidebar/files/use-project-tree'
@@ -136,7 +128,6 @@ import { PersistentTerminal } from '../right-sidebar/terminal/persistent'
 import { closeAllTerminals } from '../right-sidebar/terminal/terminals'
 import {
   CRON_ROUTE,
-  navigateToWorkspacePage,
   routeSessionId,
   sessionRoute,
   SETTINGS_ROUTE,
@@ -156,10 +147,13 @@ import { usePreviewRouting } from '../session/hooks/use-preview-routing'
 import { usePromptActions } from '../session/hooks/use-prompt-actions'
 import { useRouteResume } from '../session/hooks/use-route-resume'
 import { useSessionActions } from '../session/hooks/use-session-actions'
+import { transcriptRestScope } from '../session/hooks/use-session-actions/provisional-transcript'
+import { ambientResumeConnectionId } from '../session/hooks/use-session-actions/resume-owner'
 import { useSessionListActions } from '../session/hooks/use-session-list-actions'
 import { useSessionStateCache } from '../session/hooks/use-session-state-cache'
 import { useTranscriptPeerSync } from '../session/hooks/use-transcript-peer-sync'
 import { startWorkspaceSession } from '../session/workspace-session-target'
+import { commandCenterRedirectTarget } from '../settings/command-center-redirect'
 import { PluginInstallModal } from '../settings/plugin-install-modal'
 import { useTitlebarClusterCounts } from '../shell/band-tools'
 import { useOverlayRouting } from '../shell/hooks/use-overlay-routing'
@@ -189,6 +183,7 @@ import {
 } from './hooks/use-background-sync'
 import { useDesktopIntegrations } from './hooks/use-desktop-integrations'
 import { useDesktopMetrics } from './hooks/use-desktop-metrics'
+import { useFirstRunOnboarding } from './hooks/use-first-run-onboarding'
 import { useNewProjectSessionRequest } from './hooks/use-new-project-session-request'
 import { usePetBridge } from './hooks/use-pet-bridge'
 import { PreviewSigninsBoot } from './hooks/use-preview-signins-boot'
@@ -220,7 +215,7 @@ function useRouteRequestNavigation(navigate: ReturnType<typeof useNavigate>): vo
   const routeRequest = useStore($routeRequest)
   const routeRequestSeenRef = useRef(0)
 
-  // eslint-disable-next-line no-restricted-syntax -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (!routeRequest || routeRequest.seq === routeRequestSeenRef.current) {
       return
@@ -231,38 +226,6 @@ function useRouteRequestNavigation(navigate: ReturnType<typeof useNavigate>): vo
   }, [navigate, routeRequest])
 }
 
-// Both modes own their decision promise; a live toggle re-reads without deleting a classic chat.
-function useFirstRunOnboarding(request: OnboardingRequest, open: OnboardingResume, gatewayOpen: boolean): void {
-  const setupGuide = useStore($setupGuideOnboarding)
-  const lastMode = useRef<boolean | null>(null)
-  // eslint-disable-next-line no-restricted-syntax -- previous processed mode detects transitions; never read as current state
-  useEffect(() => {
-    if (!isMainWindow()) {
-      markOnboardingDecided()
-    } else if (gatewayOpen) {
-      const switched = lastMode.current !== null && lastMode.current !== setupGuide
-      lastMode.current = setupGuide
-
-      if (setupGuide) {
-        leaveIntro()
-        void decideSetupGuide(request, switched)
-      } else {
-        void decideOnboarding(request, open, { intro: firstRunIntro(), freshLaunch: !switched }, switched)
-      }
-    }
-  }, [gatewayOpen, open, request, setupGuide])
-
-  useEffect(() => {
-    if (!isMainWindow()) {
-      return
-    }
-
-    $onboardingChatOpener.set(open)
-
-    return () => $onboardingChatOpener.set(null)
-  }, [open])
-}
-
 /** The redesign's status bar: its toggle always, and the statusbar's data only while it is open (the
  *  status poll goes with it). */
 function PortalStatusBarSource(props: {
@@ -271,9 +234,10 @@ function PortalStatusBarSource(props: {
   chatOpen: boolean
   commandCenterOpen: boolean
 }) {
+  const advanced = useStore($showsAdvancedChrome)
   const open = useStore($portalStatusBarOpen)
 
-  return <PortalStatusBar>{open && <StatusbarSurface {...props} chatStatus />}</PortalStatusBar>
+  return <PortalStatusBar>{advanced && open && <StatusbarSurface {...props} chatStatus />}</PortalStatusBar>
 }
 
 function useStatusbarSurfaces(
@@ -282,22 +246,25 @@ function useStatusbarSurfaces(
   chatOpen: boolean,
   commandCenterOpen: boolean
 ) {
-  const renderStatusbar = useCallback(
-    (onClose?: () => void) => (
-      <StatusbarSurface
-        actions={actions}
-        agentsOpen={agentsOpen}
-        chatOpen={chatOpen}
-        commandCenterOpen={commandCenterOpen}
-        onClose={onClose}
-      />
-    ),
-    [actions, agentsOpen, chatOpen, commandCenterOpen]
-  )
-
   return useMemo(
     () => ({
-      statusbarNode: renderStatusbar(),
+      statusbarNode: (
+        <StatusbarSurface
+          actions={actions}
+          agentsOpen={agentsOpen}
+          chatOpen={chatOpen}
+          commandCenterOpen={commandCenterOpen}
+        />
+      ),
+      systemStatusNode: (
+        <StatusbarSurface
+          actions={actions}
+          agentsOpen={agentsOpen}
+          chatOpen={chatOpen}
+          commandCenterOpen={commandCenterOpen}
+          variant="system"
+        />
+      ),
       globalNavNode: (
         <SimplifiedNavigationSurface
           footer={
@@ -305,7 +272,6 @@ function useStatusbarSurfaces(
               <NotificationBell />
               <NewVersionNotice />
               <PortalFreeTierSignIn />
-              <PortalStatusMenu>{renderStatusbar}</PortalStatusMenu>
               <PortalStatusBarSource
                 actions={actions}
                 agentsOpen={agentsOpen}
@@ -318,10 +284,9 @@ function useStatusbarSurfaces(
         />
       )
     }),
-    [actions, agentsOpen, chatOpen, commandCenterOpen, renderStatusbar]
+    [actions, agentsOpen, chatOpen, commandCenterOpen]
   )
 }
-
 // Recovery actions raised by toast buttons (Restart Hermes, Open Billing, cron
 // review) fire from stores with no router context. Each counter is
 // consumed here: the ref skips the initial mount value, and only a fresh
@@ -335,7 +300,7 @@ function useRecoveryRequestToasts(): void {
   const backendRestartSeenRef = useRef(0)
   const cronReviewSeenRef = useRef(0)
 
-  // eslint-disable-next-line no-restricted-syntax -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (backendRestartRequest === backendRestartSeenRef.current) {
       return
@@ -356,7 +321,7 @@ function useRecoveryRequestToasts(): void {
     }
   }, [backendRestartRequest])
 
-  // eslint-disable-next-line no-restricted-syntax -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (billingSettingsRequest === billingSettingsSeenRef.current) {
       return
@@ -369,7 +334,7 @@ function useRecoveryRequestToasts(): void {
     }
   }, [billingSettingsRequest, navigate])
 
-  // eslint-disable-next-line no-restricted-syntax -- one-shot request-seen sentinel, not an atom mirror
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- one-shot request-seen sentinel, not an atom mirror
   useEffect(() => {
     if (cronReviewRequest === cronReviewSeenRef.current) {
       return
@@ -400,11 +365,28 @@ function useTitlebarControlsVars(controlsPos: { left: number; top: number }): CS
   } as CSSProperties
 }
 
+/** Classic keeps the Command Center overlay; the redesign redirects its deep links into Settings. */
+function CommandCenterOverlay({
+  portal,
+  search,
+  ...props
+}: ComponentProps<typeof CommandCenterView> & { portal: boolean; search: string }) {
+  if (portal) {
+    return <Navigate replace to={commandCenterRedirectTarget(search)} />
+  }
+
+  return (
+    <Suspense fallback={<PageFrameFallback frame="page" onClose={props.onClose} />}>
+      <CommandCenterView {...props} />
+    </Suspense>
+  )
+}
+
 export function ContribWiring({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const location = useLocation()
   const navigate = useStableNavigateSource()
-
+  const portal = usePortalShell()
   const busyRef = useRef(false)
   const creatingSessionRef = useRef(false)
   const activeTranscriptSignatureRef = useRef(new Map<string, string>())
@@ -701,7 +683,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   const startWorkSessionRequest = useStore($startWorkSessionRequest)
   const lastStartWorkTokenRef = useRef(startWorkSessionRequest?.token ?? 0)
 
-  // eslint-disable-next-line no-restricted-syntax -- legitimate non-atom ref write (see eslint rule comment)
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
   useEffect(() => {
     if (!startWorkSessionRequest || startWorkSessionRequest.token === lastStartWorkTokenRef.current) {
       return
@@ -938,6 +920,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
       resetOverlayReturnRoute()
       resetProjectTreeState()
       closeAllTerminals()
+      clearAgentPluginRestartsForConnectionSwitch()
     },
     handleGatewayEvent: handleGatewayEventWithPlugins,
     handleServerRequest,
@@ -1019,7 +1002,6 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   // the record is still loading holds the restore latch open; a failed fetch
   // falls back to the historical behavior (resume).
   const configRecord = useHermesConfigRecord()
-
   const resumeLastSession = configRecord.isPending
     ? undefined
     : (configRecord.data?.display as { resume_last_session?: unknown } | undefined)?.resume_last_session !== false
@@ -1027,6 +1009,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   useDesktopIntegrations({
     activeProfile: normalizeProfileKey(activeGatewayProfile),
     chatOpen,
+    creatingSessionRef,
     hasPreview: Boolean(previewTarget),
     locationPathname: location.pathname,
     navigate,
@@ -1116,7 +1099,35 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   // which made a remote session click switch to the Mac backend and fail with
   // "session not found".
   const openStoredSession = (sessionId: string, session?: SessionInfo) => {
-    const ownerRoute = sessionOwnerRouteFromRow(session)
+    // An omitted row still has durable metadata in the unified list; resolve it
+    // before deciding the owner and whether a speculative read is safe.
+    const listedRow = session ?? ownerLookupSessionRows().find(row => sessionMatchesStoredId(row, sessionId))
+    const ownerRoute = sessionOwnerRouteFromRow(listedRow)
+    const hasExplicitOwner = Boolean(ownerRoute)
+    const alreadyWarm = runtimeIdByStoredSessionIdRef.current.has(sessionId)
+    const alreadyOpen = $sessionTiles.get().some(tile => tile.storedSessionId === sessionId)
+
+    // Dispatch the newest-page read at click time, before React commits the
+    // route transition (HADESK-427), but only for a row whose owner is proven
+    // and whose transcript is not already in hand. A speculative untagged read
+    // could poison another backend's tail.
+    if (
+      sessionId &&
+      hasExplicitOwner &&
+      !alreadyWarm &&
+      !alreadyOpen &&
+      sessionOwnerOpenable(sessionId, ownerRoute)
+    ) {
+      void Promise.resolve()
+        .then(() =>
+          getLatestSessionMessages(
+            sessionId,
+            transcriptRestScope(ownerRoute, listedRow, ambientResumeConnectionId()),
+            { handoff: 'seed' }
+          )
+        )
+        .catch(() => undefined)
+    }
 
     if (ownerRoute) {
       requestSessionResume(sessionId, ownerRoute)
@@ -1234,7 +1245,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
 
   const terminalNode = useMemo(() => <TerminalSurface />, [])
 
-  const { statusbarNode, globalNavNode } = useStatusbarSurfaces(actions, agentsOpen, chatOpen, commandCenterOpen)
+  const { statusbarNode, systemStatusNode, globalNavNode } = useStatusbarSurfaces(actions, agentsOpen, chatOpen, commandCenterOpen)
 
   // The voice cap changes only on config load; the gateway instance + all
   // chat reactivity are subscribed inside ChatRoutesSurface / ChatView.
@@ -1372,7 +1383,6 @@ export function ContribWiring({ children }: { children: ReactNode }) {
         <McpInstallDeepLinkDialog />
         <RemoteFolderPicker />
         <FindBar />
-
         {settingsOpen && (
           <Suspense fallback={<SettingsFrameFallback onClose={closeOverlayToPreviousRoute} />}>
             <SettingsView
@@ -1388,6 +1398,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
                 void refreshCurrentModel()
                 void queryClient.invalidateQueries({ queryKey: ['model-options'] })
               }}
+              statusItems={systemStatusNode}
             />
           </Suspense>
         )}
@@ -1405,16 +1416,15 @@ export function ContribWiring({ children }: { children: ReactNode }) {
         )}
 
         {commandCenterOpen && (
-          <Suspense fallback={<PageFrameFallback frame="page" onClose={closeOverlayToPreviousRoute} />}>
-            <CommandCenterView
-              initialSection={commandCenterInitialSection}
-              onClose={closeOverlayToPreviousRoute}
-              onDeleteSession={removeSession}
-              onLoadMoreSessions={loadMoreSessions}
-              onNavigateRoute={path => navigateToWorkspacePage(navigate, path)}
-              onOpenSession={openStoredSession}
-            />
-          </Suspense>
+          <CommandCenterOverlay
+            initialSection={commandCenterInitialSection}
+            onClose={closeOverlayToPreviousRoute}
+            onDeleteSession={removeSession}
+            onLoadMoreSessions={loadMoreSessions}
+            onOpenSession={openStoredSession}
+            portal={portal}
+            search={location.search}
+          />
         )}
 
         {agentsOpen && (

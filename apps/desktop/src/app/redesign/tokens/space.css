@@ -2,25 +2,33 @@
    named geometry every page and the shell share. Root-scoped so route overlays and body-portalled
    dialogs, menus and popovers see the shell's geometry. */
 :root[data-shell='portal'] {
-  /* The global rail and the developer rail: 54px, 12px either side of a 30px button, the inset the
+  /* The global rail and the developer rail: 74px, 15px either side of a 44px button, the inset the
      band's trailing cluster keeps from the window. Figma draws 60 (1036:7202); the owner asked for
-     less canvas around the rails. app/shell/titlebar.ts mirrors the number for the band's lead. */
-  --portal-rail-width: 3.375rem;
+     less canvas around the rails, then for a larger hit target around the rail's glyphs. app/shell/titlebar.ts
+     mirrors the number for the band's lead. */
+  --portal-rail-width: 5rem;
+  /* The right developer rail holds 30px chrome buttons (no macOS lights): 52px gives 11px each side. */
+  --portal-developer-rail-width: 3.25rem;
   /* What the rail takes from the layout: its width, none on compact, where it rides the sheet. */
   --portal-rail-reserve: var(--portal-rail-width);
   /* The global rail ("Prod - Desktop" rail 16292:15233): no brand badge (its layer is hidden in every
      row), the destinations from 77px down and 15px apart, the developer rail's own start and rhythm
      (Figma draws 90 and 20; two rails of the same buttons then never share a row), clear of the
-     macOS traffic lights, which sit in the 60px band above; 30px buttons (the chrome row, the touch
-     target on a coarse pointer), the foot's 40px off the window floor. Every glyph is 20px: Figma draws the destinations at 16 and the foot at 20,
-     and the designer's review of the build (rev 11/16, 1260:39312) asks for 20 throughout. */
-  --portal-rail-top: 4.8125rem;
-  --portal-rail-button: var(--portal-row-chrome);
+     macOS traffic lights, which sit in the 60px band above; 44px buttons (a generous target around
+     the rail's 24px glyphs), the foot's 40px off the window floor. The band and the developer rail
+     keep the 20px chrome glyph; only the global rail's destinations grew (DESIGN.md › Rail). */
+  /* The global rail's destinations start clear of the macOS traffic lights, which the native window
+     seats at the top of the rail's own column. The workspace frame is no longer held down by a band,
+     so this inset alone keeps the lights out of the rail's buttons. */
+  --portal-rail-top: 4.9375rem;
+  --portal-rail-button: 2.5rem;
   --portal-rail-glyph: 1.25rem;
-  --portal-rail-gap: 0.9375rem;
-  --portal-rail-bottom: 2.5rem;
+  --portal-rail-gap: 0.5rem;
+  /* The band's and developer rail's chrome glyphs: 20px, the size the global rail's destinations
+     carried before their buttons grew. */
+  --portal-chrome-glyph: 1.25rem;
   /* A rail menu or popover opens one tight gap past the rail's edge, whatever the rail button's size
-     (30px, 44px on touch): the distance from the button's end to the rail's, plus that gap. */
+     (44px, the touch target too): the distance from the button's end to the rail's, plus that gap. */
   --portal-rail-popover-offset: calc(
     (var(--portal-rail-width) - var(--portal-rail-button)) / 2 + var(--portal-space-tight)
   );
@@ -50,6 +58,8 @@
      floor, and on touch its control rows, whose 44px targets overlap the padding. */
   --portal-space-compact: 0.75rem;
   --portal-space-tight: 0.5rem;
+  /* The simplified composer's resting row (HADESK-378). */
+  --portal-composer-single-row: 3.125rem;
   --portal-composer-row-touch: 1.75rem;
   /* The browser's safe area (notch, home indicator) once the page is laid out under it
      (viewport-fit=cover, app/redesign/browser-chrome.ts); zero on every other host. The app root is
@@ -63,16 +73,19 @@
      --portal-sidebar-width), else its default — so switching destinations never moves the panel edge,
      its divider or the stage's content edge. */
   --portal-panel-width: var(--portal-sidebar-width, var(--sessions-pane-width));
+  /* Narrow split route tiles (portal-layout.css <= 48rem): keep list panels readable without crushing detail panes. */
+  --portal-panel-width-compact: clamp(11rem, 34cqi, 13rem);
   /* The page-frame contract: a page's content column sits centred in its stage (the frame past the
      page's sidebar panel, where it has one), as the chat column does, and never closer to the
      stage's edges than this inset. Figma left-anchors the column; the owner centres it. */
   --portal-frame-inset: 1.25rem;
-  /* The workspace frame's gaps, where the artwork shows (Content 16292:14463): 15px to the window's
-     end (the "inset" column 18521:22266 and the frame's 5px edge) and to its floor (the "Spacer"
-     18521:17513). Beside a rail there is none: the frame starts at the rail's own edge, not Figma's
-     5px past it, so a rail's buttons stand as far from the frame as from the window's edge. */
-  --portal-workspace-inset-end: 0.9375rem;
-  --portal-workspace-inset-bottom: 0.9375rem;
+  /* The workspace frame's gaps: the content container sits 6px from the window's top, end and floor
+     and flush against the global rail's edge on the leading side. Only that outer container rounds
+     (15px, --portal-radius-frame); the columns inside it keep square corners and are divided by
+     1px hairlines. The same gaps apply on every section, chat or not. */
+  --portal-workspace-inset-top: 0.375rem;
+  --portal-workspace-inset-end: 0.375rem;
+  --portal-workspace-inset-bottom: 0.375rem;
   /* The status bar ("status bar", rev 11/16: Frame 403 1262:39850) stands in the floor under the
      frame: 20px chips 9px apart, 12px off the window's floor and 8px under the frame, whose floor
      gap grows to 40px while the bar is open. Collapsed (1264:40699), its toggle floats 7px inside
@@ -111,7 +124,7 @@
   --portal-column-landing: 40rem;
   /* The developer tool panel's default width (Files, Terminal, Review and Browser share one width,
      redesign/developer-tool-panel.ts): room for an 80-column terminal beside the conversation. */
-  --portal-tool-panel-width: 26.25rem;
+  --portal-tool-panel-width: 23.75rem;
   /* The least a page's column keeps clear of its stage's sides, when the stage is narrower than the
      column. */
   --page-content-inset: 1.5rem;
@@ -124,17 +137,25 @@
   /* The space a page scroller keeps below its last row, under its bottom fade. */
   --portal-page-end-space: 2rem;
   /* The page header (PageHeader, app/redesign/page-header.tsx), one geometry for every routed page so
-     its H1, description and tab bar sit at the same y on all of them: the column's top (856:2827 y 18),
-     a title block that always reserves the agent header's 68 (877:4166: 56 tile, or H1 44 + 6 + one
+     its H1 sits at the same y on all of them: 48 from the top of the content area (HADESK-387), a
+     title block that always reserves the agent header's 68 (877:4166: 56 tile, or H1 44 + 6 + one
      13px line), 24 to the tabs and from the tabs to the content (877:4166 gap 24), 32h tabs
-     (877:4200) and the page rhythm of 32 between sections and after a heading with no tabs
-     (1036:7405). */
-  --portal-page-top: 1.125rem;
+     (877:4200) and the page rhythm of 24 between sections and after a heading with no tabs. A detail
+     page's breadcrumb (12/16 + 8 above the H1) sits inside that 48 band: its container starts at
+     --portal-page-top-breadcrumb so the H1 never moves. */
+  --portal-page-top: 3rem;
   --portal-page-title-block: 4.25rem;
   --portal-page-header-gap: 1.5rem;
-  --portal-page-rhythm: 2rem;
+  --portal-page-rhythm: 1.5rem;
   --portal-page-tab-height: 2rem;
-  --portal-page-tab-inset: 0.75rem;
+  /* The breadcrumb's line and the gap under it: together the band a detail page's trail takes out of
+     the page top, so the H1 below it stays at --portal-page-top (0 on compact, where the page top is
+     the same 24 the trail needs). */
+  --portal-breadcrumb-line: 1rem;
+  --portal-breadcrumb-gap: 0.5rem;
+  --portal-page-top-breadcrumb: calc(
+    var(--portal-page-top) - var(--portal-breadcrumb-line) - var(--portal-breadcrumb-gap)
+  );
   /* A page's list panel (Agents, Routines) shares the chat sidebar's and the Settings column's header
      (Top 16292:15498, 16292:16360): its title 30px in and 30px down on a 36px line, its first control
      122px under the panel's top, where New chat and the Settings rows start. */
@@ -142,16 +163,16 @@
   --portal-panel-title-inset: 1.875rem;
   --portal-panel-title-line: 2.25rem;
   --portal-panel-first-row: 7.625rem;
-  /* Global Settings ("Prod - Desktop" 06 · Settings/Account, Panel/flexible 16292:16447): a 640px
-     column centred in the stage, its header 104px under the stage's top; the header, section heads
-     and card rows share a 32px text inset; cards pad 16px over and under their rows, rows 12px. */
+  /* Global Settings ("Prod - Desktop" 06 · Settings/Account, Panel/flexible 16292:16447) and shared
+     page cards (HADESK-379): a 640px column centred in the stage, its header 48px under the stage's
+     top (HADESK-387: the same top as every page), or the page top less the breadcrumb band when a
+     subpage shows one; every card bleeds 24px (16px under 640px) past the text edge with 8px block
+     padding, and rows pad 12px top and bottom with no side padding so every page shares one text
+     edge. */
   --portal-settings-column: 40rem;
-  --portal-settings-top: 6.5rem;
-  /* A page whose header opens with an eyebrow line (the agent page, 18563:12658) starts that line one
-     eyebrow (a 16px line and its 4px gap) above the Settings top, so its H1 lands where a Settings
-     page's does; below wide it is the page top, as Settings' is. */
-  --portal-page-eyebrow-top: max(var(--portal-page-top), calc(var(--portal-settings-top) - 1.25rem));
-  --portal-settings-inset: 2rem;
+  --portal-settings-top: 3rem;
+  --portal-settings-inset: 1.5rem;
+  --portal-card-pad-block: 0.5rem;
   --portal-settings-card-pad: 1rem;
   --portal-settings-row-pad: 0.75rem;
   /* The column's panel (Panel 16292:16359): the title on a 30px inset, 30px down, 20px over 40px rows
@@ -181,7 +202,13 @@
   --portal-icon-size: 1rem;
   --portal-composer-dock-floor: 1.875rem;
   --portal-composer-dock-fade: 1rem;
-  --portal-stage-header-height: 3rem;
+  /* Zero: the chat bar (Engineer mode) is an in-flow row at the top of the chat column, so the
+     transcript reserves no header band. The conversation therefore starts at the column's own top
+     edge, and nothing fades beneath a label row that no longer exists. */
+  --portal-stage-header-height: 0px;
+  /* The Engineer-mode chat bar at the top of the chat column (48px): chat tabs, the status pill,
+     the side-panel toggle and the View menu share one row. */
+  --portal-chat-bar-height: 3rem;
   --portal-composer-row: 1.125rem;
   --portal-composer-gap: 1rem;
   --portal-conversation-turn-gap: 1.875rem;
@@ -237,7 +264,7 @@
   :root[data-shell='portal'] {
     --portal-composer-inset: var(--portal-space-compact);
     --portal-rail-reserve: 0px;
-    --portal-page-top: 1rem;
+    --portal-page-top: 1.5rem;
     --portal-frame-inset: 1rem;
     --page-content-inset: 1rem;
     --portal-settings-inset: 1rem;
@@ -245,13 +272,12 @@
 }
 
 /* Compact spacing (Settings › Appearance › Spacing, store/portal-density.ts): shorter rows and
-   nothing else (the sidebar's rows: tokens/sidebar.css). A fine pointer only, so touch keeps its
-   targets (below). */
-@media (hover: hover) and (pointer: fine) {
-  :root[data-shell='portal'][data-portal-density='compact'] {
-    --portal-row-panel: 2rem;
-    --portal-page-tab-height: var(--portal-row-chrome);
-  }
+   nothing else (the sidebar's rows: tokens/sidebar.css). An explicit Compact choice applies on
+   every pointer; the browser host's coarse-pointer block below still raises the chrome buttons
+   (`--portal-row-chrome`) that Compact leaves alone. */
+:root[data-shell='portal'][data-portal-density='compact'] {
+  --portal-row-panel: 2rem;
+  --portal-page-tab-height: var(--portal-row-chrome);
 }
 
 /* A coarse pointer on the browser host: chrome buttons (band, rails, pane headers) and panel rows take

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -52,6 +53,19 @@ import { useStepUpFlow } from './use-step-up'
 // navigation). `overview` is the default landing; `plans` is the in-app catalog.
 export const BILLING_VIEWS = ['overview', 'plans'] as const
 export type BillingSubView = (typeof BILLING_VIEWS)[number]
+
+// Tag navigations that step into Plans from Overview so Portal can distinguish
+// Overview → View plans (show the back arrow) from direct menu/deep-link entry.
+const BILLING_PLANS_ORIGIN_STATE = { billingPlansOrigin: 'overview' } as const
+
+function isOpenedFromOverview(state: unknown): boolean {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    'billingPlansOrigin' in state &&
+    (state as { billingPlansOrigin?: unknown }).billingPlansOrigin === 'overview'
+  )
+}
 
 const FEATURE_BILLING_INVOICES = false
 
@@ -377,7 +391,7 @@ function UsageRow({ row }: { row: BillingUsageRowView }) {
     <div className="@container">
       <div className="grid min-w-0 gap-2 py-3 @2xl:grid-cols-[minmax(0,180px)_minmax(0,1fr)_220px] @2xl:items-center @2xl:gap-4">
         <div className="min-w-0">
-          <div className="text-[length:var(--conversation-text-font-size)] font-medium text-foreground">
+          <div className="text-[length:var(--conversation-text-font-size)] font-normal text-foreground">
             {row.title}
           </div>
           <div className="mt-1 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
@@ -389,7 +403,7 @@ function UsageRow({ row }: { row: BillingUsageRowView }) {
         </div>
         <div
           className={cn(
-            'min-w-0 whitespace-nowrap text-[length:var(--conversation-text-font-size)] font-medium tabular-nums @2xl:w-[220px] @2xl:flex-none @2xl:text-right',
+            'min-w-0 whitespace-nowrap text-[length:var(--conversation-text-font-size)] font-normal tabular-nums @2xl:w-[220px] @2xl:flex-none @2xl:text-right',
             row.bar?.state === 'danger'
               ? 'text-destructive'
               : row.bar?.state === 'warn'
@@ -505,7 +519,17 @@ function BillingSettingsContent({
   const b = t.settings.billing
   const redesign = usePortalShell()
   const pages = useSettingsPagesCopy()
+  const { hash, pathname, search, state } = useLocation()
+  const navigate = useNavigate()
   const [subView, setSubView] = useRouteEnumParam<BillingSubView>('bview', BILLING_VIEWS, 'overview')
+
+  const openPlansFromOverview = () => {
+    const params = new URLSearchParams(search)
+    params.set('bview', 'plans')
+    void navigate({ hash, pathname, search: `?${params}` }, { replace: true, state: BILLING_PLANS_ORIGIN_STATE })
+  }
+
+  const returnToOverview = () => setSubView('overview')
 
   // Fixture mode flows through the SAME query path — the simulated api (supplied by
   // BillingApiProvider in the DEV wrapper) backs these fetches — so there is no
@@ -542,10 +566,16 @@ function BillingSettingsContent({
   const showPlans = subView === 'plans' && view.status === 'normal' && Boolean(view.plan?.action)
 
   if (showPlans) {
+    const showBack = !redesign || isOpenedFromOverview(state)
+
     return (
       <SettingsContent>
         <BillingHeader fixtureName={fixtureName} onFixtureChange={onFixtureChange} />
-        <BillingPlansView onBack={() => setSubView('overview')} tiers={view.tiers} />
+        <BillingPlansView
+          onBack={showBack ? returnToOverview : undefined}
+          onScheduled={returnToOverview}
+          tiers={view.tiers}
+        />
       </SettingsContent>
     )
   }
@@ -558,7 +588,7 @@ function BillingSettingsContent({
         <RedesignBillingOverview
           accountRows={accountRows}
           billing={billing}
-          onViewPlans={() => setSubView('plans')}
+          onViewPlans={openPlansFromOverview}
           view={view}
         />
       </SettingsContent>
@@ -581,7 +611,7 @@ function BillingSettingsContent({
 
       {view.plan && (
         <SettingsSection icon={Package} title={b.sections.plan}>
-          <CurrentPlanCard onViewPlans={() => setSubView('plans')} plan={view.plan} />
+          <CurrentPlanCard onViewPlans={openPlansFromOverview} plan={view.plan} />
           {view.planFootnote && (
             <div className="mt-1 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
               {view.planFootnote}

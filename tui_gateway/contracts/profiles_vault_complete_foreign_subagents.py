@@ -694,7 +694,7 @@ class SubagentSnapshot(Result):
 
 
 class FailedDelegation(Result):
-    """``async_delegation.failed_delegations_for_session`` row: one failed task of an async delegation."""
+    """``agent.subagents.background.failed_delegations_for_session`` row: one failed task of an async delegation."""
 
     delegation_id: str
     task_index: int = 0
@@ -716,10 +716,20 @@ method("subagent.list", params=SessionParams, result=SubagentListResult,
        doc="Live children owned by this session (other sessions' children never leak).")
 
 
+class SubagentRosterTask(Result):
+    """One live top-level child on ``subagent.roster`` (sidebar hover/focus popover)."""
+
+    subagent_id: str
+    goal: str
+    status: SubagentStatus
+    started_at: float
+
+
 class SubagentRosterEntry(Result):
     session_id: str
     subagents: int = 0
     background: int = 0
+    tasks: list[SubagentRosterTask] = Field(default_factory=list)
 
 
 class SubagentRosterResult(Result):

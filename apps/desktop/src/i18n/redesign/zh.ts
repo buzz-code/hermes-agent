@@ -2,6 +2,10 @@ import type { RedesignOverlay } from './types'
 
 // Simplified Chinese wording for the redesigned shell: only the keys whose text differs from the base catalog.
 export const zhRedesign: RedesignOverlay = {
+  inbox: {
+    emptyDesc: '此收件箱显示此智能体的例行任务发送到这里的结果。可在“例行任务”中查看例行任务的投递设置和最近运行。',
+    newResultsTitle: (count: number) => `${count} 条新的例行任务结果`
+  },
   sharedMetrics: {
     collectedMilestones: '设置：完成了哪些步骤、提供商连接，以及技能、插件和例行任务的数量',
     collectedUsage: '智能体质量：未成功的编辑、出错的工具调用、卡住的循环、每个任务的成本',
@@ -368,6 +372,10 @@ export const zhRedesign: RedesignOverlay = {
       kinds: {
         input: {
           description: '智能体提出了问题，或需要密码或密钥。'
+        },
+        inbox: {
+          label: '例行任务结果',
+          description: '一个例行任务已完成，结果已在收件箱中。'
         }
       }
     },
@@ -726,7 +734,8 @@ export const zhRedesign: RedesignOverlay = {
     voiceEngineChangeFailed: '无法更改语音对话引擎',
     attachUrlDesc: '智能体将抓取该页面并作为本回合的上下文。',
     queueDroppedBody: '该后台队列条目因对话多次尝试后仍无法恢复而被丢弃。队列中的其他内容不受影响。',
-    browseAllSessions: '浏览所有对话…'
+    browseAllSessions: '浏览所有对话…',
+    sessionControls: '对话控制'
   },
   statusStack: {
     agents: '智能体',

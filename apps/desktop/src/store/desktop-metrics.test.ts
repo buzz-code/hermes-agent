@@ -1,8 +1,10 @@
+// @vitest-environment jsdom
 import { JsonRpcGatewayError } from '@hermes/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { $apiRequestScope } from '@/api/client'
 import { $workspaceMode } from '@/components/pane-shell/workspace-scope'
+import { recordFreePlanLimitShown, recordFreePlanPlansClick } from '@/lib/free-plan-upgrade'
 import { pageStorage } from '@/test/page-storage'
 
 import {
@@ -103,6 +105,8 @@ function exerciseEverything() {
   trackArea('file_pane', true)
   trackArea('file_pane', false)
   recordFriction('error_toast', 'timeout')
+  recordFreePlanLimitShown({ code: 'free_plan_limit', layer: 'provider', retryable: true })
+  recordFreePlanPlansClick()
   recordFriction('slow_frame', '250ms_to_1s')
   recordOnboarding('provider_setup', 'reached')
   recordAction('composer.send', 'click')
@@ -196,6 +200,7 @@ describe('feature use', () => {
     expect(settingsArea('connections')).toBe('settings_gateway')
     expect(settingsArea('some-plugin:page')).toBe('settings_other')
     expect(routeArea('/capabilities')).toBe('capabilities')
+    expect(routeArea('/connections')).toBe('capabilities')
     expect(routeArea('/42f1c0de')).toBeNull()
     expect(routeArea('/settings')).toBeNull()
     expect(routeArea('/my-plugin', ['/my-plugin'])).toBe('extension_page')
@@ -203,6 +208,35 @@ describe('feature use', () => {
 })
 
 describe('friction', () => {
+  it('counts one impression for the same failed turn and both portal clicks without its account URL', async () => {
+    const { calls, request } = requester()
+
+    const surface = {
+      billingUrl: 'https://portal.example/manage-subscription?org_id=private',
+      code: 'free_plan_limit',
+      layer: 'provider' as const,
+      retryable: true
+    }
+
+    await setMetricsGate(captureDesktopMetricsGate, 'on')
+    bindDesktopMetrics(request)
+    recordFreePlanLimitShown(surface)
+    recordFreePlanLimitShown(surface)
+    recordFreePlanPlansClick()
+    recordFreePlanPlansClick()
+    await flush()
+    vi.setSystemTime(DAY2)
+    tickDesktopMetrics()
+    await flush()
+
+    expect(calls.filter(([m]) => m === 'shared_metrics.desktop_friction')).toEqual([
+      ['shared_metrics.desktop_friction', { kind: 'limit_card_shown', detail: 'free_plan_limit' }]
+    ])
+    expect(calls.find(([m]) => m === 'shared_metrics.desktop_daily')?.[1].actions).toEqual([
+      { action: 'view_plans', via: 'click', count: 2 }
+    ])
+  })
+
   it('buckets slow frames and caps them per day', async () => {
     const { calls, request } = requester()
 
@@ -736,6 +770,58 @@ describe('per profile, per window', () => {
     w2.resetDesktopMetricsForTests()
   })
 
+  it('two windows of one profile report once-per-day and capped events once, not once per window', async () => {
+    const w1 = await import('./desktop-metrics')
+    const { calls, request } = requester()
+
+    w1.bindDesktopMetrics(request, '|default')
+    await setMetricsGate(w1.captureDesktopMetricsGate, 'on')
+    vi.resetModules() // A second window evaluates its own module copy; only a fresh import models that.
+    const w2 = await import('./desktop-metrics')
+
+    w2.bindDesktopMetrics(request, '|default')
+    await setMetricsGate(w2.captureDesktopMetricsGate, 'on')
+
+    // Buffered daily counts recorded before the metadata-gated events must survive their writes.
+    w1.recordAction('composer.send', 'shortcut')
+    w2.recordAction('composer.send', 'shortcut')
+    w2.recordAction('session.new', 'shortcut')
+    w1.recordAction('composer.send', 'shortcut')
+
+    w1.recordFeatureUse('projects')
+    w2.recordFeatureUse('projects')
+
+    for (let attempt = 0; attempt < 25; attempt++) {
+      w1.recordFriction('error_toast', 'network')
+      w2.recordFriction('error_toast', 'network')
+    }
+
+    w1.recordOnboarding('first_message', 'completed')
+    w2.recordOnboarding('first_message', 'completed')
+    await flush()
+
+    expect(calls.filter(([method]) => method === 'shared_metrics.desktop_feature_use')).toEqual([
+      ['shared_metrics.desktop_feature_use', { area: 'projects' }]
+    ])
+    expect(calls.filter(([method]) => method === 'shared_metrics.desktop_friction')).toHaveLength(20)
+    expect(calls.filter(([method]) => method === 'shared_metrics.desktop_onboarding')).toEqual([
+      ['shared_metrics.desktop_onboarding', { event: 'completed', step: 'first_message' }]
+    ])
+
+    w1.persistDesktopMetricsForTests()
+    w2.persistDesktopMetricsForTests()
+
+    const persisted = JSON.parse(stored()!)
+
+    expect(persisted.today.actions).toEqual({ 'composer.send|shortcut': 3, 'session.new|shortcut': 1 })
+    expect(persisted.areas).toEqual(['projects'])
+    expect(persisted.caps).toEqual({ 'friction:error_toast:network': 20 })
+    expect(persisted.onboarding.sent).toEqual(['first_message:completed'])
+
+    w2.resetDesktopMetricsForTests()
+    w1.resetDesktopMetricsForTests()
+  })
+
   it('never keeps a plugin action id: unknown presses and rage-click targets are `other`', async () => {
     const { calls, request } = requester()
 
@@ -815,7 +901,7 @@ describe('buffered writes', () => {
 
     try {
       for (let press = 0; press < 25; press++) {
-        recordAction('session.new', 'click')
+        recordAction('session.new', 'shortcut')
       }
 
       // Nothing is stored synchronously per event.
@@ -828,7 +914,7 @@ describe('buffered writes', () => {
       expect(writes.filter(key => key === today)).toHaveLength(1)
       expect(writes).not.toContain(closed)
       expect(window.localStorage.getItem(closed)).toBe(closedValue)
-      expect(JSON.parse(window.localStorage.getItem(today)!).actions).toEqual({ 'session.new|click': 25 })
+      expect(JSON.parse(window.localStorage.getItem(today)!).actions).toEqual({ 'session.new|shortcut': 25 })
     } finally {
       spy.mockRestore()
     }
@@ -874,6 +960,43 @@ describe('buffered writes', () => {
     expect(report?.actions).toEqual([{ action: 'composer.send', count: 2, via: 'click' }])
     expect(report?.modes).toEqual([{ active_ms: 60_000, messages_sent: 1, mode: 'sessions' }])
     expect(JSON.parse(stored()!).onboarding.sent).toContain('consent:completed')
+  })
+
+  it('does not resurrect a peer-closed onboarding step on flush and lets a second window send first_message', async () => {
+    const { calls, request } = requester()
+
+    bindDesktopMetrics(request)
+    await setMetricsGate(captureDesktopMetricsGate, 'on')
+    recordOnboarding('consent', 'reached')
+    await flush()
+
+    vi.resetModules()
+    const peer = await import('./desktop-metrics')
+
+    try {
+      peer.bindDesktopMetrics(request)
+      await setMetricsGate(peer.captureDesktopMetricsGate, 'on')
+      // Peer caches consent as open in its buffer when it records an action.
+      peer.recordAction('composer.send', 'shortcut')
+
+      // Window A completes onboarding and closes consent.
+      recordOnboarding('consent', 'completed')
+      closeOnboardingStep('consent')
+      await flush()
+
+      // Peer flushes its buffered action and sends a message: must NOT resurrect welcome as open,
+      // and MUST see Window A's completed onboarding to emit first_message:completed.
+      peer.noteMessageSent('sessions')
+      await vi.advanceTimersByTimeAsync(1500)
+      await flush()
+
+      expect(JSON.parse(stored()!).onboarding.open).toEqual({})
+      expect(
+        calls.filter(([method, params]) => method === 'shared_metrics.desktop_onboarding' && params.step === 'first_message')
+      ).toHaveLength(1)
+    } finally {
+      peer.resetDesktopMetricsForTests()
+    }
   })
 })
 

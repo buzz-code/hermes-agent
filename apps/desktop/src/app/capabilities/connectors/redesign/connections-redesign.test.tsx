@@ -1,4 +1,8 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +14,7 @@ import { stubMenuDomApis } from '@/test/jsdom'
 import type { McpServersController } from '../../mcp/use-mcp-servers'
 import { type WriteOutcome } from '../data/mutations'
 import type { HostedConnectorsView } from '../data/queries'
+import type * as ConnectorRpcModule from '../data/rpc'
 import { asConnectorError } from '../data/rpc'
 import type { AccountRow, ConnectorCardModel } from '../types'
 
@@ -57,6 +62,19 @@ const { TOOLS } = vi.hoisted(() => ({
     }
   ]
 }))
+
+const { SAVE_POLICY } = vi.hoisted(() => ({
+  SAVE_POLICY: vi.fn(async (..._args: unknown[]) => ({ revision: 'rev-2' }))
+}))
+
+vi.mock('../data/rpc', async importOriginal => {
+  const actual = await importOriginal<typeof ConnectorRpcModule>()
+
+  return {
+    ...actual,
+    setConnectorPolicy: (scope: unknown, change: unknown, expected: unknown) => SAVE_POLICY(scope, change, expected)
+  }
+})
 
 vi.mock('../data/queries', () => ({
   useConnectorTools: () => ({
@@ -164,7 +182,6 @@ function baseViewProps(overrides: Partial<ConnectionsViewProps> = {}): Connectio
     onConnect: vi.fn(ok),
     onDisconnectApp: vi.fn(ok),
     onGiveUp: vi.fn(),
-    onInstall: vi.fn(),
     onOpenCard: vi.fn(),
     onReconnect: vi.fn(),
     onRemoveAccount: vi.fn(ok),
@@ -215,6 +232,8 @@ function sectionFor(title: string): HTMLElement {
 beforeEach(() => {
   stubMenuDomApis()
   previewInterfaceMode('simple')
+  SAVE_POLICY.mockClear()
+  SAVE_POLICY.mockResolvedValue({ revision: 'rev-2' })
 })
 
 afterEach(() => {
@@ -307,6 +326,30 @@ describe('ConnectionsView directory', () => {
     expect(screen.queryByRole('dialog', { name: 'Slack' })).toBeNull()
   })
 
+  it('reopens the app sheet from the app crumb and closes the tools page', () => {
+    renderDirectory()
+
+    fireEvent.click(within(sectionFor('Connected')).getByRole('button', { name: 'Manage' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Review all 4' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Slack Tools' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Slack' }))
+
+    expect(screen.getByRole('dialog', { name: 'Slack' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Slack Tools' })).toBeNull()
+  })
+
+  it('returns to Connections from the tools root without reopening the app drawer', () => {
+    renderDirectory()
+
+    fireEvent.click(within(sectionFor('Connected')).getByRole('button', { name: 'Manage' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Review all 4' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connections' }))
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Connected' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Slack' })).toBeNull()
+  })
+
   it('filters by status and category, shows the matching count, and clears chips', async () => {
     renderDirectory()
 
@@ -345,18 +388,20 @@ describe('ConnectionsView directory', () => {
   })
 })
 
+// The drawer's shipped stylesheet text (vitest hands CSS imports over empty). jsdom applies no
+// cascade, so the stacking contract the drawer depends on is asserted against the source itself.
+const SHEET_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'connections-sheet.css'), 'utf8')
+
 function baseSheetProps(overrides: Partial<ConnectionSheetProps> = {}): ConnectionSheetProps {
   return {
     agentControls: true,
     card: hostedCard('Gmail', 'gmail', { accounts: [WORK], connected: true }),
     controller: CONTROLLER,
     hosted: hostedView({ accounts: [WORK], listSlugs: new Set(['gmail']) }),
-    installing: false,
     onClose: vi.fn(),
     onConnect: vi.fn(ok),
     onDisconnectApp: vi.fn(ok),
     onGiveUp: vi.fn(),
-    onInstall: vi.fn(),
     onOpenToolsPage: vi.fn(),
     onReconnect: vi.fn(),
     onRemoveAccount: vi.fn(ok),
@@ -399,6 +444,101 @@ describe('ConnectionSheet', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: 'Available to agents' }))
     expect(onToggleForMe).toHaveBeenCalledWith(false)
+  })
+
+  it('describes a local server switch as this agent only, with no sign-in claim', () => {
+    const local: ConnectorCardModel = {
+      inCatalog: false,
+      name: 'everything',
+      residency: 'local',
+      slug: 'everything',
+      state: 'connected',
+      stateWord: 'connected',
+      ways: {
+        hosted: null,
+        local: { serverEnabled: true, serverName: 'everything', state: 'connected', target: 'npx -y server' }
+      }
+    }
+    renderSheet({ card: local, hosted: hostedView() })
+
+    const toggle = screen.getByRole('switch', { name: 'Available to this agent' })
+    const card = toggle.closest('section') as HTMLElement
+
+    expect(within(card).getByRole('heading', { level: 3, name: 'Available to this agent' })).toBeTruthy()
+    expect(card.textContent).not.toMatch(/all agents|signed in/i)
+
+    fireEvent.click(toggle)
+    expect(CONTROLLER.setServerEnabled).toHaveBeenCalledWith('everything', false)
+  })
+
+  it('portals out of the covered layout, holding only its own header actions', () => {
+    const { container, unmount } = render(
+      <I18nProvider>
+        <div data-slot="layout-cover">
+          <ConnectionSheet {...baseSheetProps()} />
+        </div>
+      </I18nProvider>
+    )
+
+    const drawer = screen.getByRole('dialog', { name: 'Gmail' })
+    const cover = document.querySelector('[data-slot="layout-cover"]') as HTMLElement
+
+    // A body portal: the layout tree's `isolation: isolate` cannot trap the drawer under the
+    // root-level, fixed z-70 band, and the band is stood down for the drawer's lifetime
+    // (connections-sheet.css reads this marker) so its top-right corner is the drawer's own.
+    expect(cover.contains(drawer)).toBe(false)
+    expect(container.contains(drawer)).toBe(false)
+    expect(drawer.closest('[data-slot="layout-cover"]')).toBeNull()
+    expect(document.body.contains(drawer)).toBe(true)
+    expect(document.documentElement.hasAttribute('data-connection-sheet')).toBe(true)
+
+    const header = drawer.querySelector('.conn-sheet-header') as HTMLElement
+
+    expect(within(header).getByRole('button', { name: 'Close' })).toBeTruthy()
+    expect(within(header).getByRole('button', { name: 'More options' })).toBeTruthy()
+    expect(within(header).queryByLabelText('Layout editor')).toBeNull()
+    expect(within(drawer).queryByLabelText('Layout editor')).toBeNull()
+
+    unmount()
+    expect(document.documentElement.hasAttribute('data-connection-sheet')).toBe(false)
+  })
+
+  it('keeps its modal behaviour portalled: Escape and a backdrop press close it', async () => {
+    // Radix DismissableLayer registers its document pointerdown listener in a setTimeout(0), and
+    // the deferred outside-press path resolves through another.
+    const flushTimers = async () => {
+      const tick = Promise.withResolvers<void>()
+      setTimeout(tick.resolve, 10)
+      await tick.promise
+    }
+    const onClose = vi.fn()
+    renderSheet({ onClose })
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    onClose.mockClear()
+    await flushTimers()
+    const overlay = document.querySelector('[data-slot="sheet-overlay"]') as HTMLElement
+    expect(overlay).toBeTruthy()
+    fireEvent.pointerDown(overlay, { button: 0 })
+    fireEvent.pointerUp(overlay, { button: 0 })
+    fireEvent.click(overlay, { button: 0 })
+    await flushTimers()
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the drawer and its scrim above the z-70 band, with the band stood down', () => {
+    // Above the band's clusters (z-70)…
+    expect(SHEET_CSS).toMatch(/\.conn-sheet \{[^}]*z-index: var\(--z-modal\);/)
+    // …with the generic sheet scrim lifted from z-50 to the modal backdrop…
+    expect(SHEET_CSS).toMatch(
+      /\[data-connection-sheet\][^{]*\[data-slot='sheet-overlay'\][^{]*\{[^}]*z-index: var\(--z-modal-backdrop\);/
+    )
+    // …and the band's clusters hidden while the drawer is open, so no tool can sit over it.
+    expect(SHEET_CSS).toMatch(
+      /\[data-connection-sheet\][^{]*\[data-titlebar-cluster\][^{]*\{[^}]*visibility: hidden;/
+    )
   })
 
   it('removes an account inline and reports success in a banner', async () => {
@@ -487,6 +627,7 @@ function baseToolsProps(overrides: Partial<ConnectionToolsPageProps> = {}): Conn
     },
     onBack: vi.fn(),
     onDisconnect: vi.fn(),
+    onOpenApp: vi.fn(),
     onReconnect: vi.fn(),
     profile: 'default',
     ...overrides
@@ -537,17 +678,21 @@ describe('ConnectionToolsPage', () => {
     expect(screen.getByText('Create issue')).toBeTruthy()
   })
 
-  it('raises the dirty Save/Discard bar and discards cleanly', () => {
+  it('saves a flipped switch immediately and renders no save bar', async () => {
     renderTools()
 
     fireEvent.click(screen.getByRole('switch', { name: 'Turn list_issues off' }))
 
-    const bar = screen.getByRole('region', { name: '1 unsaved changes' })
-    expect(within(bar).getByRole('button', { name: 'Save' })).toBeTruthy()
-
-    fireEvent.click(within(bar).getByRole('button', { name: 'Discard' }))
+    await waitFor(() => expect(SAVE_POLICY).toHaveBeenCalledTimes(1))
+    expect(SAVE_POLICY.mock.calls[0]?.[1]).toMatchObject({
+      connector: 'gmail',
+      disabled_tools: ['old_tool', 'list_issues'],
+      type: 'tools'
+    })
 
     expect(screen.queryByRole('region', { name: '1 unsaved changes' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
   })
 
   it('keeps a paused connected app editable on the tools page', () => {
@@ -576,12 +721,15 @@ describe('ConnectionToolsPage', () => {
     expect(screen.getByRole('switch', { name: 'Turn list_issues off' }).hasAttribute('disabled')).toBe(false)
   })
 
-  it('goes back to the app from the tools page', () => {
+  it('opens the app from the trail, and goes back to Connections from its root', () => {
     const onBack = vi.fn()
-    renderTools({ onBack })
+    const onOpenApp = vi.fn()
+    renderTools({ onBack, onOpenApp })
 
     fireEvent.click(screen.getByRole('button', { name: 'Gmail' }))
+    expect(onOpenApp).toHaveBeenCalledTimes(1)
 
+    fireEvent.click(screen.getByRole('button', { name: 'Connections' }))
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 })

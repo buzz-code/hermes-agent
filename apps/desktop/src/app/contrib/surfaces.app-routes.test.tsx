@@ -13,7 +13,7 @@ import type { WiringActions } from './types'
 vi.mock('@/contrib/react/use-contributions', () => ({ useContributions: vi.fn() }))
 vi.mock('@/store/connections', () => ({ $activeConnectionId: atom('local') }))
 vi.mock('@/store/gateway', () => ({ $gateway: atom<unknown>(null) }))
-vi.mock('@/store/profile', () => ({ $activeGatewayProfile: atom('default') }))
+vi.mock('@/store/profile', () => ({ $activeGatewayProfile: atom('default'), $showAllProfiles: atom(false) }))
 // The sidebar surface reads whether a chat tile has focus (store/session-focus derives it from the
 // session store mocked below).
 vi.mock('@/store/session-focus', () => ({
@@ -25,9 +25,14 @@ vi.mock('@/store/session', () => ({
   $gatewayState: atom('open')
 }))
 vi.mock('../chat', () => ({ ChatView: () => <div data-testid="chat-view" /> }))
-vi.mock('../capabilities', () => ({ CapabilitiesView: () => null }))
-vi.mock('../messaging', () => ({ MessagingView: () => null }))
-vi.mock('../artifacts', () => ({ ArtifactsView: () => null }))
+vi.mock('../page-views', () => ({
+  ArtifactsView: () => null,
+  CapabilitiesView: () => <div data-testid="capabilities-view" />,
+  ConnectionsView: () => <div data-testid="connections-view" />,
+  DesignSystemView: () => null,
+  InboxView: () => null,
+  MessagingView: () => null
+}))
 vi.mock('../chat/sidebar', () => ({ ChatSidebar: () => null }))
 // The splash reads the live session store this file mocks; with no splash the pane is its routes.
 vi.mock('../discovery/splash-layer', async () => ({
@@ -68,5 +73,42 @@ describe('ChatRoutesSurface and APP_ROUTES', () => {
     )
 
     expect(screen.queryByTestId('chat-view')).toBeNull()
+  })
+})
+
+describe('the Capabilities split keeps old links alive', () => {
+  const actions = { getGateway: () => null } as unknown as WiringActions
+
+  function renderAt(path: string) {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <ChatRoutesSurface actions={actions} />
+      </MemoryRouter>
+    )
+  }
+
+  it.each(['/capabilities?tab=connectors', '/capabilities?tab=messaging&profile=ops'])(
+    'sends the redesign’s legacy tab link %s to Connections with its query intact',
+    async path => {
+      $shellChoice.set(true)
+      renderAt(path)
+
+      expect(await screen.findByTestId('connections-view')).toBeTruthy()
+      expect(screen.queryByTestId('capabilities-view')).toBeNull()
+    }
+  )
+
+  it('keeps the connector tab on Capabilities in classic', async () => {
+    renderAt('/capabilities?tab=connectors')
+
+    expect(await screen.findByTestId('capabilities-view')).toBeTruthy()
+    expect(screen.queryByTestId('connections-view')).toBeNull()
+  })
+
+  it('sends classic users on /connections back to Capabilities', async () => {
+    renderAt('/connections')
+
+    expect(await screen.findByTestId('capabilities-view')).toBeTruthy()
+    expect(screen.queryByTestId('connections-view')).toBeNull()
   })
 })

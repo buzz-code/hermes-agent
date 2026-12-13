@@ -27,11 +27,13 @@
  * (areas already reported today, per-day caps, the onboarding latch). Today's counters are
  * incremented in memory and coalesced into one write per window; a write merges this window's
  * delta over the last durable view, so peer windows add instead of overwriting each other and
- * older days are never parsed or rewritten. A pre-split single-blob record is migrated once on
- * read. Frame histograms and visible time use single-writer journals under the same scope's
- * `:frames` family. A finished day waits for peer visible tails to checkpoint or exceed the
- * suspend limit. Off retains only a payload-free revocation token; no local owner id crosses the
- * RPC boundary.
+ * older days are never parsed or rewritten. Metadata-gated events (once-per-day areas, capped
+ * friction/dislikes, onboarding) instead merge that record under the coordination lock before
+ * deciding, so peer windows report each event once. A pre-split single-blob record is migrated
+ * once on read. Frame histograms and visible time use single-writer journals under the same
+ * scope's `:frames` family. A finished day waits for peer visible tails to checkpoint or exceed
+ * the suspend limit. Off retains only a payload-free revocation token; no local owner id crosses
+ * the RPC boundary.
  */
 
 import { randomUuid } from '@hermes/shared'
@@ -122,6 +124,10 @@ export type DesktopFeatureArea =
   | 'terminal_pane'
   | 'voice_conversation'
   | 'voice_dictation'
+  | 'voice_read_aloud_on'
+  | 'voice_read_aloud_played'
+  | 'voice_wake_word_fired'
+  | 'voice_wake_word_on'
   | 'webhooks'
 
 /** First path segment of a full-page route (APP_ROUTES) → area. Chat paths carry session ids and map to nothing. */
@@ -130,6 +136,8 @@ const ROUTE_AREAS: Record<string, DesktopFeatureArea> = {
   artifacts: 'artifacts',
   capabilities: 'capabilities',
   'command-center': 'command_center',
+  // The rail split the old page in two; both keep the one closed area id.
+  connections: 'capabilities',
   cron: 'cron',
   kanban: 'kanban',
   messaging: 'messaging',
@@ -161,7 +169,7 @@ export function routeArea(pathname: string, contributedPaths: readonly string[] 
 }
 
 export type DesktopFrictionKind =
-  'backend_disconnect' | 'error_toast' | 'notice_dismissed' | 'renderer_crash' | 'slow_frame'
+  'backend_disconnect' | 'error_toast' | 'limit_card_shown' | 'notice_dismissed' | 'renderer_crash' | 'slow_frame'
 
 /** notifyError's summary rules (store/notifications.ts) → category. */
 export type ErrorToastCategory =
@@ -263,7 +271,7 @@ export function longFrameBucket(durationMs: number): LongFrameBucket | null {
 }
 
 export type DesktopFrictionDetail =
-  BackendDisconnectDetail | DesktopNoticeId | ErrorToastCategory | RendererCrashDetail | SlowFrameBucket
+  BackendDisconnectDetail | DesktopNoticeId | ErrorToastCategory | 'free_plan_limit' | RendererCrashDetail | SlowFrameBucket
 
 export type DesktopOnboardingStep =
   | 'choose_later'
@@ -286,10 +294,16 @@ export type DesktopOnboardingEvent = 'abandoned' | 'completed' | 'reached'
  *  KEYBIND_ACTIONS id (lib/keybinds/actions.ts). */
 export const DESKTOP_BUTTON_ACTIONS = {
   composerAttach: 'composer.attach',
+  composerVoiceOptions: 'composer.voice_options',
   messageCopy: 'message.copy',
   messageRetry: 'message.retry',
   sidebarEnableSettings: 'sidebar.simplified.enable_settings',
-  sidebarDisable: 'sidebar.simplified.disable'
+  sidebarDisable: 'sidebar.simplified.disable',
+  viewPlans: 'view_plans',
+  voiceReadAloudOff: 'voice.read_aloud.off',
+  voiceReadAloudOn: 'voice.read_aloud.on',
+  voiceWakeWordOff: 'voice.wake_word.off',
+  voiceWakeWordOn: 'voice.wake_word.on'
 } as const
 
 export type DesktopActionVia = 'click' | 'menu' | 'palette' | 'shortcut' | 'state'
@@ -337,6 +351,8 @@ export type DesktopFeatureToggle =
   | 'tips'
   | 'tours'
   | 'vibe_hearts'
+  | 'read_aloud'
+  | 'wake_word'
 
 export type DesktopUndoTarget = 'closed_tab' | 'restored_draft'
 
@@ -704,7 +720,11 @@ function mergeMeta(stored: MetricsMeta, view: MetricsMeta, base: MetricsMeta): M
     }
   }
 
-  Object.assign(open, view.onboarding.open)
+  for (const [step, launch] of Object.entries(view.onboarding.open)) {
+    if (base.onboarding.open[step] !== launch) {
+      open[step] = launch
+    }
+  }
 
   return {
     areas: [...new Set([...stored.areas, ...view.areas])],
@@ -751,7 +771,23 @@ function writeMeta(target: MetricsBuffer): void {
   target.state.areas = merged.areas
   target.state.caps = merged.caps
   target.state.onboarding = merged.onboarding
-  target.base = cloneState(target.state)
+  // Only the metadata settled: a pending day delta still belongs to `base.today`.
+  target.base.areas = [...merged.areas]
+  target.base.caps = { ...merged.caps }
+  target.base.onboarding = { open: { ...merged.onboarding.open }, sent: [...merged.onboarding.sent] }
+}
+
+/** Peer windows of one profile share `metaKey`: adopt its latest dedupe sets and caps under the
+ *  coordination lock before deciding what this window may still report. */
+function adoptStoredMeta(target: MetricsBuffer): void {
+  const stored = sanitizeMeta(readJson<MetaSource>(metaKey()))
+
+  target.state.areas = stored.areas
+  target.state.caps = stored.caps
+  target.state.onboarding = stored.onboarding
+  target.base.areas = [...stored.areas]
+  target.base.caps = { ...stored.caps }
+  target.base.onboarding = { open: { ...stored.onboarding.open }, sent: [...stored.onboarding.sent] }
 }
 
 interface LegacyState {
@@ -949,6 +985,52 @@ function withState<T = void>(
   return result
 }
 
+/** Metadata-gated observations (dedupe sets, daily caps, onboarding latch) are rare but must
+ *  agree across windows: read the peer-written `metaKey` under the coordination lock, decide,
+ *  and write it back before the caller may report. */
+function withMetaState<T = void>(
+  fn: (current: MetricsState) => T,
+  after?: (result: T) => void,
+  collector = frameMetrics
+): Promise<T | undefined> | undefined {
+  if (!desktopMetricsEnabled() || !collector?.isCurrent() || frameMetrics !== collector) {
+    return undefined
+  }
+
+  const owner = scope
+  const current = collector
+  const currentOwner = () =>
+    scope === owner && frameMetrics === current && current.isCurrent() && desktopMetricsEnabled()
+
+  return current.checkpoint(Date.now(), () => {
+    if (!currentOwner()) {
+      return undefined
+    }
+
+    const target = ensureBuffer(current)
+
+    if (target.state.today.day !== utcDay()) {
+      rollBuffer(target)
+    }
+
+    adoptStoredMeta(target)
+
+    const result = fn(target.state)
+
+    writeMeta(target)
+
+    return result
+  })?.then(result => {
+    if (!currentOwner() || result === undefined) {
+      return result
+    }
+
+    after?.(result)
+
+    return result
+  })
+}
+
 function send(method: string, params: Record<string, unknown>): void {
   if (!desktopMetricsEnabled()) {
     return
@@ -985,7 +1067,7 @@ export function recordFeatureUse(area: DesktopFeatureArea, now = Date.now()): vo
   }
 
   areaOpenedAt.set(area, now)
-  void withState(current => {
+  void withMetaState(current => {
     if (current.areas.includes(area)) {
       return false
     }
@@ -1092,15 +1174,18 @@ export function cancelPendingBackendDrop(): void {
   }
 }
 
-export function recordFriction(kind: DesktopFrictionKind, detail: DesktopFrictionDetail): void {
-  void withState(
+export function recordFriction(
+  kind: DesktopFrictionKind,
+  detail: DesktopFrictionDetail
+): Promise<void> | undefined {
+  return withMetaState(
     current => takeCap(current, `friction:${kind}:${detail}`, kind === 'slow_frame' ? SLOW_FRAME_DAILY_CAP : FRICTION_DAILY_CAP),
     fresh => {
       if (fresh) {
         send('shared_metrics.desktop_friction', { detail, kind })
       }
     }
-  )
+  )?.then(() => undefined)
 }
 
 export function recordDislike(
@@ -1109,7 +1194,7 @@ export function recordDislike(
   setting?: string,
   profile?: null | string
 ): void {
-  void withState(current => takeCap(current, `dislike:${signal}`, DISLIKE_DAILY_CAP), fresh => {
+  void withMetaState(current => takeCap(current, `dislike:${signal}`, DISLIKE_DAILY_CAP), fresh => {
     if (fresh) {
       send('shared_metrics.desktop_dislike', {
         ...(setting ? { setting, signal, target: 'setting' } : { signal, target }),
@@ -1205,7 +1290,10 @@ export function noteMessageSent(mode: DesktopMode = $workspaceMode.get()): void 
 
     entry.messages += 1
 
-    return current.onboarding.sent.some(key => !key.startsWith('first_message:'))
+    const storedSent = sanitizeMeta(readJson<MetaSource>(metaKey())).onboarding.sent
+    const sent = storedSent.length > 0 ? [...new Set([...storedSent, ...current.onboarding.sent])] : current.onboarding.sent
+
+    return !sent.includes('first_message:completed') && sent.some(key => !key.startsWith('first_message:'))
   }, onboarded => {
     if (onboarded) {
       recordOnboarding('first_message', 'completed')
@@ -1283,7 +1371,7 @@ export function recordOnboarding(step: DesktopOnboardingStep, event: DesktopOnbo
     return
   }
 
-  void withState(current => updateOnboarding(current, step, event), fresh => {
+  void withMetaState(current => updateOnboarding(current, step, event), fresh => {
     if (fresh) {
       send('shared_metrics.desktop_onboarding', { event, step })
     }
@@ -1297,7 +1385,7 @@ export function closeOnboardingStep(step: DesktopOnboardingStep): void {
     return
   }
 
-  void withState(current => {
+  void withMetaState(current => {
     const open = { ...current.onboarding.open }
 
     delete open[step]
@@ -1308,7 +1396,7 @@ export function closeOnboardingStep(step: DesktopOnboardingStep): void {
 // ── lifecycle ─────────────────────────────────────────────────────────────────
 
 function reportAbandonedSteps(): void {
-  void withState(current => {
+  void withMetaState(current => {
     const abandoned: DesktopOnboardingStep[] = []
 
     for (const [step, launch] of Object.entries(current.onboarding.open)) {
@@ -1512,9 +1600,7 @@ async function drainRendererCrashes(): Promise<void> {
     let sent = false
 
     try {
-      for (const reason of pending.reasons) {
-        recordFriction('renderer_crash', reason)
-      }
+      await Promise.all(pending.reasons.map(reason => recordFriction('renderer_crash', reason)))
 
       sent = desktopMetricsEnabled()
     } finally {

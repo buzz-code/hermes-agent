@@ -1,19 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { $shellChoice } from '@/store/shell-variant'
 
-import { $widthClass } from '../redesign/breakpoints'
-
 import { SettingsView } from './index'
 
 afterEach(() => {
   cleanup()
   $shellChoice.set(null)
-  $widthClass.set('wide')
   delete document.documentElement.dataset.hermesDesktopHost
 })
 
@@ -31,35 +28,35 @@ function renderSettings(onClose: () => void) {
 
 const closeButton = () => screen.queryByRole('button', { name: 'Close settings' })
 
-it('closes the redesigned Settings from its band in a browser tab, which has no Back there', () => {
+it('omits the stray floating close button in the redesign while keeping Escape', () => {
   $shellChoice.set(true)
-  document.documentElement.dataset.hermesDesktopHost = 'browser'
   const close = vi.fn()
   renderSettings(close)
 
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
-  fireEvent.click(closeButton()!)
+  expect(closeButton()).toBeNull()
+
+  fireEvent.keyDown(window, { key: 'Escape' })
   expect(close).toHaveBeenCalledOnce()
 })
 
-it('leaves closing to the band’s Back in the app, until the window is too narrow for one', () => {
+it('omits the stray close button in the redesigned browser host too', () => {
   $shellChoice.set(true)
-  const close = vi.fn()
-  renderSettings(close)
+  document.documentElement.dataset.hermesDesktopHost = 'browser'
+  renderSettings(vi.fn())
 
-  expect(screen.getByRole('button', { name: 'Back' })).toBeTruthy()
-  expect(closeButton()).toBeNull()
-
-  act(() => $widthClass.set('compact'))
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
-  fireEvent.click(closeButton()!)
-  expect(close).toHaveBeenCalledOnce()
+  expect(closeButton()).toBeNull()
 })
 
 it('keeps classic’s one close button', () => {
   $shellChoice.set(false)
   document.documentElement.dataset.hermesDesktopHost = 'browser'
-  renderSettings(vi.fn())
+  const close = vi.fn()
+  renderSettings(close)
 
-  expect(screen.getAllByRole('button', { name: 'Close settings' })).toHaveLength(1)
+  const buttons = screen.getAllByRole('button', { name: 'Close settings' })
+  expect(buttons).toHaveLength(1)
+  fireEvent.click(buttons[0])
+  expect(close).toHaveBeenCalledOnce()
 })

@@ -2,6 +2,11 @@ import type { RedesignOverlay } from './types'
 
 // Spanish wording for the redesigned shell: only the keys whose text differs from the base catalog.
 export const esRedesign: RedesignOverlay = {
+  inbox: {
+    emptyDesc:
+      'Esta bandeja de entrada muestra los resultados que las rutinas de este agente envían aquí. Consulta la configuración de entrega y las ejecuciones recientes de una rutina en Rutinas.',
+    newResultsTitle: (count: number) => `${count} resultados nuevos de rutinas`
+  },
   sharedMetrics: {
     sending:
       'Si compartes, Hermes envía las estadísticas a Nous una vez al día con un ID aleatorio para este agente. Salvo un aviso único de que Hermes se instaló, las estadísticas de antes de aceptar nunca se envían. Puedes cambiarlo cuando quieras en Configuración.',
@@ -20,7 +25,6 @@ export const esRedesign: RedesignOverlay = {
       nousLine: 'Las apps de Nous siguen a tu cuenta, no al agente.',
       rulesSignIn: 'Inicia sesión para cambiar lo que el agente puede hacer aquí.',
       appSwitch: (name: string) => `El agente puede usar ${name}`,
-      bothOn: (name: string) => `Ambos están activados, así que el agente ve cada herramienta de ${name} dos veces.`
     },
     accounts: {
       removeBody:
@@ -355,6 +359,10 @@ export const esRedesign: RedesignOverlay = {
       kinds: {
         input: {
           description: 'El agente hizo una pregunta o necesita una contraseña o un secreto.'
+        },
+        inbox: {
+          label: 'Resultados de rutinas',
+          description: 'Una rutina terminó y su resultado está en la Bandeja de entrada.'
         }
       }
     },
@@ -725,7 +733,8 @@ export const esRedesign: RedesignOverlay = {
     attachUrlDesc: 'El agente obtendrá la página y la incluirá como contexto para este turno.',
     queueDroppedBody:
       'Se descartó esta entrada en segundo plano porque su chat no se pudo reanudar tras varios intentos. El resto de la cola no se ha visto afectado.',
-    browseAllSessions: 'Ver todos los chats…'
+    browseAllSessions: 'Ver todos los chats…',
+    sessionControls: 'Controles del chat'
   },
   updates: {
     bundleOutOfSyncDesc:

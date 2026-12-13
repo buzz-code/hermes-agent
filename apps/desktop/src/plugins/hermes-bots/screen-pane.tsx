@@ -62,7 +62,7 @@ const CLOSE_CONTROL_TAKEN = 4000
 /** Evictions arriving this soon after dialing count toward the loop budget; slower ones reset it. */
 const EVICTION_LOOP_WINDOW_MS = 10_000
 const MAX_RAPID_EVICTIONS = 3
-/** Mirrors tools/bot_desktop/rfb_filter.py's _MAX_CUT_TEXT: the bridge closes the display
+/** Mirrors bots/desktop/rfb_filter.py's _MAX_CUT_TEXT: the bridge closes the display
  *  socket on any ClientCutText over this, so an oversized paste must never reach the client. */
 const MAX_PASTE_CUT_TEXT = 256 * 1024
 
@@ -158,7 +158,7 @@ export function BotScreenPane({ bot }: { bot: RosterRow }) {
       setError(null)
     } catch (err) {
       if (isDisplayUnavailable(err)) {
-        setScreenUnavailable(bot)
+        setScreenUnavailable(bot, request)
       }
 
       setError(err instanceof Error ? err.message : String(err))
